@@ -7,6 +7,8 @@
 Dormant puts inactive Git projects to sleep: it frees their disk space, keeps your secrets
 and local files safe, and restores everything exactly where it was with a single click.
 
+<p align="center"><img src="docs/img/menu.png" width="406" alt="Dormant menu: projects sleeping soon, asleep and active, 7.4 GB freed"></p>
+
 ---
 
 Projekty, na kterých se dlouho nepracovalo, zmizí z disku, ale jejich složka zůstane
