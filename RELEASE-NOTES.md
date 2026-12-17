@@ -3,7 +3,10 @@
 English notes for each release. The Czech ones are in CHANGELOG.md. `app/appcast.py`
 puts both into appcast.xml, and Sparkle shows the one matching the user's language.
 
-## Unreleased
+## 1.7.0
+
+- **Open source.** Dormant is now open source under the MIT license:
+  https://github.com/NexusSync-Systems/dormant
 
 - **A note for AI assistants.** A sleeping project's folder now also has `AGENTS.md` and
   `CLAUDE.md`, so a coding agent (Claude Code, Codex…) that opens it knows right away that the

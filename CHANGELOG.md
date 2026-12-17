@@ -1,6 +1,9 @@
 # Změny
 
-## Nevydáno
+## 1.7.0 (17. 12. 2026)
+
+- **Otevřený zdrojový kód.** Dormant je open source pod licencí MIT:
+  https://github.com/NexusSync-Systems/dormant
 
 - **Cedulka pro AI asistenty.** Uspaná složka má vedle DORMANT.md i `AGENTS.md` a `CLAUDE.md`:
   agent (Claude Code, Codex…), který složku otevře, hned ví, že projekt spí, nemá v ní nic měnit

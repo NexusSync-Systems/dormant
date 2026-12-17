@@ -10,7 +10,7 @@
 
 set -u
 
-DORMANT_VERSION="1.6.0"
+DORMANT_VERSION="1.7.0"
 DORMANT_BIN="$(cd "$(dirname "$0")" && pwd -P)/$(basename "$0")"
 # Příkaz zavolaný přes starý symlink `spanek` se do cedulek zapisuje novým jménem.
 [ "$(basename "$DORMANT_BIN")" = spanek ] && [ -x "$(dirname "$DORMANT_BIN")/dormant" ] \
