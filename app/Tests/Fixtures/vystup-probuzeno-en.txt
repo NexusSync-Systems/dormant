@@ -1,0 +1,9 @@
+☀️  Waking cisty from quarantine…
+   🔑 restored: .env podpis.jks 
+✅ cisty is back in /Users/test/Projects/cisty
+   Restore dependencies: cd "/Users/test/Projects/cisty" && npm install
+
+📝 Where you left off:
+   **Status:** Test project.
+   
+   _Summary: testmodel:1b (locally via Ollama)_

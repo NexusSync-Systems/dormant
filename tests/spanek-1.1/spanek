@@ -1,0 +1,997 @@
+#!/bin/bash
+# spanek — uspávání a probouzení git projektů, které jsou na GitHubu.
+#
+# Uspaný projekt: z disku zmizí, ale jeho složka zůstane jako „rezervace“
+# s cedulkou (SPANEK.md, .spanek, Probudit.command). Lokální soubory, které
+# na GitHubu nejsou (.env, klíče, local.properties…), jdou do trezoru
+# ~/.spanek/trezor a při probuzení se vrátí zpět.
+#
+# Funguje s bash 3.2 (macOS) i novějším. Návod: spanek napoveda
+
+set -u
+
+SPANEK_VERSION="1.1.0"
+SPANEK_HOME="${SPANEK_HOME:-$HOME/.spanek}"
+SPANEK_BIN="$(cd "$(dirname "$0")" && pwd -P)/$(basename "$0")"
+
+# ---------- výchozí nastavení (přepiš v ~/.spanek/config) ----------
+ROOTS="$HOME/Projects"              # kde hledat projekty (mezerou oddělené)
+EXCLUDE="_archive"                  # složky v ROOTS, které se přeskakují
+SCAN_DEPTH=2                        # jak hluboko pod ROOTS hledat repozitáře
+STALE_DAYS=30                       # po kolika dnech nečinnosti uspat
+WARN_DAYS=3                         # kolik dní předem upozornit
+QUARANTINE_DAYS=7                   # jak dlouho držet uspaný projekt v karanténě
+VAULT_KEEP_DAYS=180                 # jak dlouho držet zálohu po probuzení
+PRECIOUS_MAX_MB=200                 # víc lokálních souborů mimo git = neuspávat
+AUTO_APPLY=1                        # 1 = plánovač opravdu uspává, 0 = jen hlásí
+NOTIFY=1                            # macOS notifikace
+PROTECT=""                          # cesty/glob vzory, které se nikdy neuspí
+# Složky, které jde kdykoli znovu vytvořit (build, závislosti). Mažou se hned.
+REGENERABLE="node_modules build .gradle .dart_tool Pods DerivedData .venv venv __pycache__ .pytest_cache .mypy_cache .ruff_cache .tox dist .next .nuxt .svelte-kit .turbo .parcel-cache .expo target coverage .angular .build .swiftpm .cxx .externalNativeBuild"
+REGENERABLE_EXTRA=""
+# Soubory, které hlídáme zvlášť (klíče, tajemství) a hlásíme, že jsou v trezoru.
+KEY_PATTERNS="*.jks *.keystore *.p12 *.p8 *.pem *.key *.mobileprovision key.properties keystore.properties .env .env.* *.env google-services.json GoogleService-Info.plist local.properties credentials.json service-account*.json"
+
+# AI shrnutí „kde jsem skončil“ přes lokální Ollamu (kód neopustí Mac)
+AI_SUMMARY=1                        # 1 = při uspání napsat shrnutí, 0 = vypnuto
+OLLAMA_URL="http://localhost:11434"
+OLLAMA_MODEL=""                     # prázdné = první nainstalovaný model
+AI_TIMEOUT=180                      # sekund na odpověď modelu
+OBSIDIAN_DIR=""                     # složka pro poznámky; prázdné = ~/Vault/Spánek, pokud ~/Vault existuje
+[ -d "$HOME/Vault" ] && OBSIDIAN_DIR="$HOME/Vault/Spánek"
+
+[ -f "$SPANEK_HOME/config" ] && . "$SPANEK_HOME/config"
+
+TREZOR="$SPANEK_HOME/trezor"
+KARANTENA="$SPANEK_HOME/karantena"
+REGISTR="$SPANEK_HOME/registr.tsv"
+KANDIDATI="$SPANEK_HOME/kandidati.tsv"
+CHRANENE="$SPANEK_HOME/chranene.txt"
+LOGFILE="$SPANEK_HOME/spanek.log"
+PLACEHOLDERS=".spanek SPANEK.md Probudit.command .DS_Store"
+PROTECTED_BY=""                     # čím je projekt chráněný (keep/list/pattern)
+
+export GIT_TERMINAL_PROMPT=0
+export GIT_OPTIONAL_LOCKS=0
+[ -z "${GIT_SSH_COMMAND:-}" ] && export GIT_SSH_COMMAND="ssh -o BatchMode=yes -o ConnectTimeout=20"
+
+# ---------- pomocné funkce ----------
+say()  { printf '%s\n' "$*"; }
+warn() { printf '⚠️  %s\n' "$*" >&2; }
+die()  { printf '❌ %s\n' "$*" >&2; exit 1; }
+now()  { date +%s; }
+log()  { mkdir -p "$SPANEK_HOME"; printf '%s %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*" >> "$LOGFILE"; }
+
+if stat -c %Y / >/dev/null 2>&1; then STAT_M="stat -c %Y"; else STAT_M="stat -f %m"; fi
+mtime() { $STAT_M "$1" 2>/dev/null || echo 0; }
+
+fmt_date() {
+  date -d "@$1" '+%-d. %-m. %Y %H:%M' 2>/dev/null || date -r "$1" '+%-d. %-m. %Y %H:%M' 2>/dev/null || echo "$1"
+}
+
+hsize() { # KB -> čitelně
+  awk -v k="${1:-0}" 'BEGIN{ if(k>=1048576) printf "%.1f GB",k/1048576; else if(k>=1024) printf "%.0f MB",k/1024; else printf "%d KB",k }'
+}
+
+du_kb() { [ -e "$1" ] && du -sk "$1" 2>/dev/null | awk '{print $1}' || echo 0; }
+
+dny() { # sklonění
+  case "$1" in 1) echo "1 den";; 2|3|4) echo "$1 dny";; *) echo "$1 dní";; esac
+}
+
+meta_get() { # soubor klíč
+  awk -v k="$2" 'index($0, k"=")==1 { print substr($0, length(k)+2); exit }' "$1" 2>/dev/null
+}
+
+abspath() { (cd "$1" 2>/dev/null && pwd -P); }
+
+notify() {
+  [ "$NOTIFY" = "1" ] || return 0
+  command -v osascript >/dev/null 2>&1 || return 0
+  local msg=${1//\"/\'}
+  osascript -e "display notification \"$msg\" with title \"Spánek projektů\"" >/dev/null 2>&1 || true
+}
+
+is_regen_name() {
+  case " $REGENERABLE $REGENERABLE_EXTRA ${REPO_REGEN:-} " in *" $1 "*) return 0;; esac
+  return 1
+}
+
+is_regen_path() { # relativní cesta; regenerovatelná, pokud kterákoli její část je v seznamu
+  local p=${1%/} part
+  local IFS=/
+  for part in $p; do is_regen_name "$part" && return 0; done
+  return 1
+}
+
+matches_key() {
+  local base pat
+  base=$(basename "$1")
+  set -f
+  for pat in $KEY_PATTERNS; do
+    case "$base" in $pat) set +f; return 0;; esac
+  done
+  set +f
+  return 1
+}
+
+is_protected() { # $1 = absolutní cesta; nastaví PROTECTED_BY na keep/list/pattern
+  PROTECTED_BY=""
+  [ -f "$1/.spanek-keep" ] && { PROTECTED_BY=keep; return 0; }
+  [ -f "$CHRANENE" ] && grep -Fxq "$1" "$CHRANENE" && { PROTECTED_BY=list; return 0; }
+  local pat
+  set -f
+  for pat in $PROTECT; do
+    case "$1" in $pat) set +f; PROTECTED_BY=pattern; return 0;; esac
+  done
+  set +f
+  return 1
+}
+
+# Najde projekt podle cesty nebo podle názvu složky v ROOTS.
+resolve_project() {
+  local a=$1 r
+  if [ -d "$a" ]; then abspath "$a"; return 0; fi
+  for r in $ROOTS; do
+    [ -d "$r/$a" ] && { abspath "$r/$a"; return 0; }
+  done
+  return 1
+}
+
+scan_dir() {
+  local dir=$1 depth=$2 c b
+  for c in "$dir"/*/; do
+    c=${c%/}
+    [ -d "$c" ] || continue
+    b=$(basename "$c")
+    case " $EXCLUDE " in *" $b "*) continue;; esac
+    if [ -e "$c/.git" ] || [ -f "$c/.spanek" ]; then
+      printf '%s\n' "$c"
+    elif [ "$depth" -gt 1 ]; then
+      scan_dir "$c" $((depth - 1))
+    fi
+  done
+}
+
+all_projects() {
+  local r
+  for r in $ROOTS; do
+    [ -d "$r" ] && scan_dir "$(abspath "$r")" "$SCAN_DEPTH"
+  done
+}
+
+load_repo_regen() { # per-projekt doplňky: soubor .spanek-regen (jeden název na řádek)
+  REPO_REGEN=""
+  [ -f "$1/.spanek-regen" ] && REPO_REGEN=$(grep -v '^#' "$1/.spanek-regen" | tr '\n' ' ')
+}
+
+# Poslední aktivita = nejnovější z: commit, reflog (checkout/pull/commit), změna souboru.
+last_activity() {
+  local d=$1 t=0 c f
+  load_repo_regen "$d"
+  c=$(git -C "$d" for-each-ref --sort=-committerdate --count=1 --format='%(committerdate:raw)' refs/heads 2>/dev/null | cut -d' ' -f1)
+  [ -n "$c" ] && [ "$c" -gt "$t" ] && t=$c
+  if [ -f "$d/.git/logs/HEAD" ]; then
+    c=$(mtime "$d/.git/logs/HEAD"); [ "$c" -gt "$t" ] && t=$c
+  fi
+  local args=( "$d" "(" -name .git )
+  local n
+  for n in $REGENERABLE $REGENERABLE_EXTRA $REPO_REGEN; do args+=( -o -name "$n" ); done
+  args+=( ")" -prune -o -type f -exec $STAT_M {} + )
+  f=$(find "${args[@]}" 2>/dev/null | sort -n | tail -1)
+  [ -n "$f" ] && [ "$f" -gt "$t" ] && t=$f
+  echo "$t"
+}
+
+# ---------- kontrola, zda lze projekt bezpečně uspat ----------
+# Nastaví: BLOCKERS, REMOTE, URL, VETEV, COMMIT, VETVE, SUBMODULY, WORK (tmp adresář se seznamy),
+#          KB_TOTAL, KB_REGEN, KB_PRECIOUS, N_PRECIOUS
+kontrola() {
+  local d=$1
+  BLOCKERS=""
+  block() { BLOCKERS="${BLOCKERS}  • $*
+"; }
+  g() { git -C "$d" "$@"; }
+
+  local top
+  top=$(g rev-parse --show-toplevel 2>/dev/null) || { block "není to git repozitář"; return 1; }
+  top=$(abspath "$top")
+  [ "$top" = "$d" ] || { block "není to kořen repozitáře (kořen je $top)"; return 1; }
+  [ -d "$d/.git" ] || { block ".git není složka (worktree nebo submodul) — uspávej hlavní repozitář"; return 1; }
+
+  case "$d" in "/"|"$HOME"|"$HOME/") block "nebezpečná cesta $d"; return 1;; esac
+  local r
+  for r in $ROOTS; do [ "$d" = "$(abspath "$r")" ] && { block "to je kořenová složka projektů"; return 1; }; done
+
+  is_protected "$d" && { block "projekt je chráněný (spanek odchran, nebo .spanek-keep / PROTECT)"; return 1; }
+
+  load_repo_regen "$d"
+  WORK=$(mktemp -d "${TMPDIR:-/tmp}/spanek.XXXXXX")
+
+  # vzdálený repozitář
+  REMOTE=$(g remote | grep -x origin || g remote | head -1)
+  [ -n "$REMOTE" ] || { block "repozitář nemá žádný remote (není na GitHubu)"; return 1; }
+  URL=$(g remote get-url "$REMOTE")
+
+  # rozdělané změny
+  local st
+  st=$(g status --porcelain --untracked-files=all --ignore-submodules=none 2>/dev/null)
+  [ -n "$st" ] && block "necommitnuté nebo nesledované soubory: $(printf '%s\n' "$st" | head -3 | sed 's/^...//' | tr '\n' ' ')$( [ "$(printf '%s\n' "$st" | wc -l)" -gt 3 ] && echo '…')"
+  [ -n "$(g stash list 2>/dev/null)" ] && block "máš uložený git stash ($(g stash list | wc -l | tr -d ' ')×)"
+
+  local wt
+  wt=$(g worktree list --porcelain 2>/dev/null | grep -c '^worktree ')
+  [ "$wt" -gt 1 ] && block "repozitář má další git worktree ($((wt - 1))×) — nejdřív je ukliď (git worktree remove)"
+
+  local nested
+  nested=$(find "$d" -mindepth 2 \( -name node_modules -o -name Pods \) -prune -o -type d -name .git -print 2>/dev/null | head -3)
+  [ -n "$nested" ] && block "uvnitř je jiný git repozitář: ${nested#$d/}"
+
+  # stáhnout stav z GitHubu
+  if ! g fetch --all --tags --prune --quiet 2>"$WORK/fetch.err"; then
+    block "nepodařilo se spojit s GitHubem ($(head -1 "$WORK/fetch.err")) — bez ověření nic nemažu"
+    return 1
+  fi
+
+  # větve a commity, které nejsou na GitHubu
+  VETEV=$(g symbolic-ref --quiet --short HEAD 2>/dev/null)
+  COMMIT=$(g rev-parse HEAD 2>/dev/null)
+  VETVE=$(g for-each-ref --format='%(refname:short)' refs/heads | tr '\n' ' ')
+  local b cnt
+  for b in $VETVE; do
+    cnt=$(g rev-list --count "refs/heads/$b" --not --remotes="$REMOTE" 2>/dev/null || echo 1)
+    [ "$cnt" != "0" ] && block "větev '$b' má $cnt commit(ů), které nejsou na GitHubu (git push -u $REMOTE $b)"
+  done
+  if [ -z "$VETEV" ] && [ -n "$COMMIT" ]; then
+    cnt=$(g rev-list --count HEAD --not --remotes="$REMOTE" 2>/dev/null || echo 1)
+    [ "$cnt" != "0" ] && block "odpojený HEAD s commity, které nejsou na GitHubu"
+  fi
+
+  # tagy
+  g for-each-ref --format='%(refname:strip=2)' refs/tags | sort > "$WORK/tags.local"
+  g ls-remote --tags --refs "$REMOTE" 2>/dev/null | awk '{sub("refs/tags/","",$2); print $2}' | sort > "$WORK/tags.remote"
+  local missing
+  missing=$(comm -23 "$WORK/tags.local" "$WORK/tags.remote" | head -5 | tr '\n' ' ')
+  [ -n "$missing" ] && block "tagy, které nejsou na GitHubu: $missing(git push --tags)"
+
+  # submoduly
+  SUBMODULY=0
+  if [ -f "$d/.gitmodules" ]; then
+    SUBMODULY=1
+    local unp
+    unp=$(g submodule foreach --quiet --recursive 'n=$(git rev-list --count HEAD --not --remotes 2>/dev/null || echo 1); [ "$n" != 0 ] && echo "$displaypath"' 2>/dev/null)
+    [ -n "$unp" ] && block "submoduly s commity mimo GitHub: $unp"
+  fi
+
+  # Git LFS
+  if grep -qs 'filter=lfs' "$d/.gitattributes"; then
+    if ! command -v git-lfs >/dev/null 2>&1; then
+      block "projekt používá Git LFS, ale git-lfs není nainstalovaný"
+    elif [ -n "$(g lfs push --dry-run "$REMOTE" --all 2>/dev/null)" ]; then
+      block "LFS soubory nejsou nahrané na GitHub (git lfs push --all $REMOTE)"
+    fi
+  fi
+
+  # ignorované soubory: regenerovatelné vs. cenné
+  : > "$WORK/regen.lst"; : > "$WORK/precious.lst"
+  KB_REGEN=0; KB_PRECIOUS=0; N_PRECIOUS=0
+  local e kb
+  while IFS= read -r -d '' e; do
+    case "$e" in ""|/*|*..*) continue;; esac
+    kb=$(du_kb "$d/$e")
+    if is_regen_path "$e"; then
+      printf '%s\0' "$e" >> "$WORK/regen.lst"; KB_REGEN=$((KB_REGEN + kb))
+    else
+      printf '%s\0' "$e" >> "$WORK/precious.lst"; KB_PRECIOUS=$((KB_PRECIOUS + kb)); N_PRECIOUS=$((N_PRECIOUS + 1))
+    fi
+  done < <(g ls-files -z -o -i --exclude-standard --directory 2>/dev/null)
+
+  if [ "$KB_PRECIOUS" -gt $((PRECIOUS_MAX_MB * 1024)) ]; then
+    local big
+    big=$(tr '\0' '\n' < "$WORK/precious.lst" | while IFS= read -r e; do printf '%s\t%s\n' "$(du_kb "$d/$e")" "$e"; done | sort -rn | head -3 | awk -F'\t' '{printf "%s (%d MB) ", $2, $1/1024}')
+    block "lokálních souborů mimo git je $(hsize "$KB_PRECIOUS") (limit $PRECIOUS_MAX_MB MB): $big— pokud jdou znovu vytvořit, přidej je do .spanek-regen nebo REGENERABLE_EXTRA"
+  fi
+
+  KB_TOTAL=$(du_kb "$d")
+  [ -z "$BLOCKERS" ]
+}
+
+list_keys() { # vypíše klíče/tajemství mezi cennými soubory
+  local d=$1 e f
+  tr '\0' '\n' < "$WORK/precious.lst" | while IFS= read -r e; do
+    if [ -d "$d/$e" ]; then
+      find "$d/$e" -type f 2>/dev/null | while IFS= read -r f; do matches_key "$f" && printf '%s\n' "${f#$d/}"; done
+    else
+      matches_key "$e" && printf '%s\n' "$e"
+    fi
+  done
+}
+
+print_blockers() {
+  say "🚫 $(basename "$1") nejde bezpečně uspat:"
+  printf '%s' "$BLOCKERS"
+}
+
+cleanup_work() { [ -n "${WORK:-}" ] && rm -rf "$WORK"; WORK=""; }
+
+# ---------- AI shrnutí ----------
+ai_context() { # podklady pro model: commity, měněné soubory, TASKS/TODO/CLAUDE/README
+  local d=$1 f
+  echo "Projekt: $(basename "$d")"
+  echo "GitHub: $(git -C "$d" remote get-url "$(git -C "$d" remote | head -1)" 2>/dev/null)"
+  echo "Větev: $(git -C "$d" symbolic-ref --quiet --short HEAD 2>/dev/null)"
+  echo; echo "## Poslední commity (nejnovější nahoře)"
+  git -C "$d" log -20 --date=short --format='%ad %s' 2>/dev/null
+  echo; echo "## Nejčastěji měněné soubory v posledních commitech"
+  git -C "$d" log -10 --name-only --format='' 2>/dev/null | grep -v '^$' | sort | uniq -c | sort -rn | head -12
+  for f in TASKS.md TODO.md CLAUDE.md README.md; do
+    [ -f "$d/$f" ] || continue
+    echo; echo "## $f"; head -c 4000 "$d/$f"; echo
+  done
+}
+
+AI_PY='
+import json, os, re, sys, urllib.request
+url = os.environ["OLLAMA_URL"].rstrip("/")
+model = os.environ.get("OLLAMA_MODEL", "")
+op = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+ctx = sys.stdin.read()[:16000]
+prompt = ("Jsi asistent vývojáře. Z podkladů níže napiš krátkou poznámku v češtině, která mu "
+  "za několik měsíců připomene, kde na projektu skončil. Markdown, nejvýš 15 řádků, žádný nadpis. "
+  "Použij přesně tyto tučné části: **Stav** (1–2 věty), **Poslední práce** (odrážky), "
+  "**Rozdělané a další kroky** (odrážky, jen z TASKS/TODO a commitů). "
+  "Nic si nevymýšlej; co v podkladech není, vynech.\n\n--- PODKLADY ---\n" + ctx)
+try:
+    if not model:
+        tags = json.load(op.open(url + "/api/tags", timeout=5))
+        names = [m["name"] for m in tags.get("models", []) if "embed" not in m["name"]]
+        if not names:
+            sys.exit("v Ollamě není žádný model")
+        model = names[0]
+    body = json.dumps({"model": model, "prompt": prompt, "stream": False,
+                       "options": {"temperature": 0.2}}).encode()
+    req = urllib.request.Request(url + "/api/generate", data=body,
+                                 headers={"Content-Type": "application/json"})
+    out = json.load(op.open(req, timeout=int(os.environ.get("AI_TIMEOUT", "180")))).get("response", "")
+    out = re.sub(r"<think>.*?</think>", "", out, flags=re.S).strip()
+    if not out:
+        sys.exit("model vrátil prázdnou odpověď")
+    print(out)
+    print("\n_Shrnutí: " + model + " (lokálně přes Ollamu)_")
+except SystemExit:
+    raise
+except Exception as e:
+    sys.exit("Ollama není dostupná: " + str(e))
+'
+
+# Stav Ollamy a seznam modelů pro aplikaci. Pravidla jsou tady, ne v aplikaci:
+# modely s "embed" v názvu se přeskakují a „automaticky“ znamená první z nich.
+MODELY_PY='
+import json, os, sys, urllib.request
+url = os.environ["OLLAMA_URL"].rstrip("/")
+op = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+try:
+    limit = float(os.environ.get("OLLAMA_PROBE_TIMEOUT", "2"))
+    tags = json.load(op.open(url + "/api/tags", timeout=limit))
+except Exception as e:
+    print(json.dumps({"url": url, "running": False, "models": [], "error": str(e)},
+                     ensure_ascii=False))
+    sys.exit(0)
+names = [m["name"] for m in tags.get("models", []) if "embed" not in m["name"]]
+print(json.dumps({"url": url, "running": True, "models": names, "error": None},
+                 ensure_ascii=False))
+'
+
+# Stav Ollamy a modely jako JSON. Nikdy neselže — když Ollama neběží,
+# vrátí "running": false s popisem, aby to aplikace mohla ukázat.
+cmd_modely() {
+  if ! command -v python3 >/dev/null 2>&1; then
+    printf '{"url":%s,"running":false,"models":[],"error":"chybí python3"}\n' \
+      "$(json_str "$OLLAMA_URL")"
+    return 0
+  fi
+  OLLAMA_URL="$OLLAMA_URL" OLLAMA_PROBE_TIMEOUT="${OLLAMA_PROBE_TIMEOUT:-2}" \
+    python3 -I -c "$MODELY_PY"
+}
+
+# Napíše shrnutí do souboru $2. Vrací nenulu, když AI není k dispozici (uspání tím neselže).
+ai_summary() {
+  local d=$1 out=$2
+  [ "$AI_SUMMARY" = "1" ] || return 1
+  command -v python3 >/dev/null 2>&1 || { AI_ERR="chybí python3"; return 1; }
+  AI_ERR=$(ai_context "$d" | OLLAMA_URL="$OLLAMA_URL" OLLAMA_MODEL="$OLLAMA_MODEL" AI_TIMEOUT="$AI_TIMEOUT" \
+    python3 -I -c "$AI_PY" 2>&1 >"$out") || { rm -f "$out"; return 1; }
+  [ -s "$out" ]
+}
+
+obsidian_note() { # $1 meta, $2 shrnutí (může chybět)
+  [ -n "$OBSIDIAN_DIR" ] || return 0
+  local meta=$1 sum=$2 name
+  name=$(meta_get "$meta" PROJEKT)
+  mkdir -p "$OBSIDIAN_DIR" 2>/dev/null || return 0
+  {
+    echo "---"
+    echo "projekt: $name"
+    echo "github: $(meta_get "$meta" URL)"
+    echo "stav: spí"
+    echo "uspano: $(date -d "@$(meta_get "$meta" USPANO)" +%Y-%m-%d 2>/dev/null || date -r "$(meta_get "$meta" USPANO)" +%Y-%m-%d)"
+    echo "slozka: $(meta_get "$meta" CESTA)"
+    echo "tags: [spanek]"
+    echo "---"
+    echo "# 💤 $name"
+    echo
+    if [ -s "$sum" ]; then cat "$sum"; else echo "_Shrnutí není k dispozici._"; fi
+    echo
+    echo "Probudit: \`spanek probud $name\` nebo dvojklik na Probudit.command ve složce projektu."
+  } > "$OBSIDIAN_DIR/$name.md"
+}
+
+obsidian_woken() {
+  [ -n "$OBSIDIAN_DIR" ] && [ -f "$OBSIDIAN_DIR/$1.md" ] || return 0
+  local f="$OBSIDIAN_DIR/$1.md"
+  awk -v d="$(date +%Y-%m-%d)" '/^stav: spí$/{print "stav: probuzen"; print "probuzeno: " d; next} {print}' "$f" > "$f.tmp" && mv "$f.tmp" "$f"
+}
+
+# ---------- uspání ----------
+uspi_jeden() {
+  local arg=$1 d name id vault keys kb_free
+  d=$(resolve_project "$arg") || { warn "projekt '$arg' nenalezen"; return 1; }
+  name=$(basename "$d")
+  if [ -f "$d/.spanek" ]; then say "💤 $name už spí."; return 0; fi
+
+  if ! kontrola "$d"; then print_blockers "$d"; cleanup_work; return 2; fi
+
+  keys=$(list_keys "$d")
+  local kb_keep=$((KB_TOTAL - KB_REGEN))
+  say "📦 $name  ($URL${VETEV:+, větev $VETEV})"
+  say "   celkem na disku:      $(hsize "$KB_TOTAL")"
+  say "   build/závislosti:     $(hsize "$KB_REGEN")  → smažu hned"
+  say "   kód + .git:           $(hsize "$((kb_keep - KB_PRECIOUS))")  → je na GitHubu"
+  say "   lokální soubory:      $N_PRECIOUS položek, $(hsize "$KB_PRECIOUS")  → do trezoru"
+  if [ -n "$keys" ]; then
+    say "   🔑 klíče/tajemství v trezoru:"
+    printf '%s\n' "$keys" | sed 's/^/      /'
+  fi
+  if [ "$QUARANTINE_DAYS" -gt 0 ]; then
+    say "   karanténa: $QUARANTINE_DAYS dní (do té doby probuzení okamžitě a bez internetu)"
+  fi
+
+  if [ "${DRY:-0}" = "1" ]; then say "   (zkouška — nic jsem nezměnil)"; cleanup_work; return 0; fi
+  if [ "${YES:-0}" != "1" ]; then
+    printf '   Uspat? [a/N] '
+    local ans; read -r ans
+    case "$ans" in a|A|ano|y|Y|yes) ;; *) say "   Nic jsem nezměnil."; cleanup_work; return 0;; esac
+  fi
+
+  id="${name}_$(date +%Y%m%d-%H%M%S)"
+  vault="$TREZOR/$id"
+  mkdir -p "$vault/git" || { cleanup_work; die "nejde vytvořit trezor $vault"; }
+  chmod 700 "$SPANEK_HOME" "$TREZOR" "$vault"
+
+  # 1) zálohovat lokální soubory mimo git
+  local n_src=0 n_tar=0
+  if [ "$N_PRECIOUS" -gt 0 ]; then
+    if ! (cd "$d" && tar --null -T "$WORK/precious.lst" -czf "$vault/mistni-soubory.tar.gz"); then
+      cleanup_work; die "záloha lokálních souborů selhala — nic jsem nesmazal"
+    fi
+    n_src=$(tr '\0' '\n' < "$WORK/precious.lst" | while IFS= read -r e; do find "$d/$e" \( -type f -o -type l \) 2>/dev/null; done | wc -l | tr -d ' ')
+    n_tar=$(tar -tzf "$vault/mistni-soubory.tar.gz" 2>/dev/null | grep -vc '/$')
+    if [ "$n_src" != "$n_tar" ]; then
+      cleanup_work; die "kontrola zálohy nesedí ($n_src souborů vs. $n_tar v archivu) — nic jsem nesmazal"
+    fi
+    chmod 600 "$vault/mistni-soubory.tar.gz"
+  fi
+  # git nastavení, hooky, lokální exclude
+  cp "$d/.git/config" "$vault/git/config" 2>/dev/null
+  [ -f "$d/.git/info/exclude" ] && cp "$d/.git/info/exclude" "$vault/git/exclude"
+  local h
+  for h in "$d"/.git/hooks/*; do
+    [ -f "$h" ] || continue
+    case "$h" in *.sample) continue;; esac
+    mkdir -p "$vault/git/hooks"; cp -p "$h" "$vault/git/hooks/"
+  done
+
+  local act; act=$(last_activity "$d")
+
+  # AI shrnutí „kde jsem skončil“ (nepovinné)
+  if ai_summary "$d" "$WORK/shrnuti.md"; then
+    cp "$WORK/shrnuti.md" "$vault/shrnuti.md"
+    say "   📝 shrnutí „kde jsem skončil“ připraveno"
+  elif [ "$AI_SUMMARY" = "1" ]; then
+    say "   (bez AI shrnutí: ${AI_ERR:-neznámá chyba})"
+  fi
+
+  # 2) smazat build a závislosti
+  local e
+  while IFS= read -r -d '' e; do
+    case "$e" in ""|/*|*..*) continue;; esac
+    rm -rf "$d/${e%/}"
+  done < "$WORK/regen.lst"
+
+  # 3) metadata
+  local meta="$WORK/meta"
+  {
+    echo "SPANEK_VERSION=$SPANEK_VERSION"
+    echo "ID=$id"
+    echo "PROJEKT=$name"
+    echo "CESTA=$d"
+    echo "REMOTE=$REMOTE"
+    echo "URL=$URL"
+    echo "VETEV=$VETEV"
+    echo "COMMIT=$COMMIT"
+    echo "VETVE=$VETVE"
+    echo "SUBMODULY=$SUBMODULY"
+    echo "USPANO=$(now)"
+    echo "POSLEDNI_AKTIVITA=$act"
+    echo "TREZOR=$vault"
+    echo "ZALOHOVANO_SOUBORU=$n_tar"
+    if [ "$QUARANTINE_DAYS" -gt 0 ]; then echo "KARANTENA=$KARANTENA/$id"; else echo "KARANTENA="; fi
+  } > "$meta"
+  cp "$meta" "$vault/spanek.info"
+  [ -n "$keys" ] && printf '%s\n' "$keys" > "$vault/klice.txt"
+
+  # 4) přesunout do karantény (nebo smazat) a nechat ve složce cedulku
+  if [ "$QUARANTINE_DAYS" -gt 0 ]; then
+    mkdir -p "$KARANTENA"; chmod 700 "$KARANTENA"
+    if ! mv "$d" "$KARANTENA/$id"; then cleanup_work; die "přesun do karantény selhal"; fi
+    cp "$meta" "$KARANTENA/$id.meta"
+  else
+    rm -rf "$d" || { cleanup_work; die "smazání selhalo"; }
+  fi
+  mkdir -p "$d"
+  cp "$meta" "$d/.spanek"
+  write_placeholder "$d" "$meta" "$WORK/shrnuti.md"
+  obsidian_note "$meta" "$WORK/shrnuti.md"
+
+  mkdir -p "$SPANEK_HOME"
+  printf '%s\tuspan\t%s\t%s\t%s\n' "$(now)" "$d" "$id" "$URL" >> "$REGISTR"
+  log "uspán $d ($id) ${AUTO:+[auto]}"
+  local freed=$((KB_REGEN))
+  if [ "$QUARANTINE_DAYS" -gt 0 ]; then
+    say "💤 $name uspán. Uvolněno hned $(hsize "$freed"), dalších $(hsize "$kb_keep") po $QUARANTINE_DAYS dnech karantény."
+  else
+    say "💤 $name uspán. Uvolněno $(hsize "$KB_TOTAL")."
+  fi
+  cleanup_work
+  return 0
+}
+
+write_placeholder() {
+  local d=$1 meta=$2 sum=${3:-} name url vetev usp kar
+  name=$(meta_get "$meta" PROJEKT); url=$(meta_get "$meta" URL); vetev=$(meta_get "$meta" VETEV)
+  usp=$(meta_get "$meta" USPANO); kar=$(meta_get "$meta" KARANTENA)
+  cat > "$d/SPANEK.md" <<EOF
+# 💤 $name spí
+
+Tahle složka je rezervovaná pro projekt **$name**. Kód je na GitHubu,
+lokální soubory mimo git (.env, klíče, nastavení) jsou v trezoru.
+
+- GitHub: $url
+- Větev: ${vetev:-"(odpojený HEAD)"}
+- Uspáno: $(fmt_date "$usp")
+
+## Jak ho probudit
+
+- Ve Finderu dvakrát klikni na **Probudit.command**, nebo
+- v Terminálu: \`spanek probud $name\`
+
+Projekt se vrátí přesně sem, včetně lokálních souborů a git nastavení.
+${kar:+Do $(fmt_date $((usp + QUARANTINE_DAYS * 86400))) je v karanténě — probuzení je okamžité i bez internetu.}
+
+Do složky prosím nic neukládej, dokud projekt spí.
+EOF
+  if [ -n "$sum" ] && [ -s "$sum" ]; then
+    { echo; echo "## Kde jsem skončil"; echo; cat "$sum"; } >> "$d/SPANEK.md"
+  fi
+  cat > "$d/Probudit.command" <<EOF
+#!/bin/zsh
+cd "\${0:A:h}" || exit 1
+"$SPANEK_BIN" probud .
+echo
+read -k1 "?Hotovo. Stiskni libovolnou klávesu…"
+EOF
+  chmod +x "$d/Probudit.command"
+}
+
+# ---------- probuzení ----------
+probud_jeden() {
+  local arg=$1 d meta name url vetev commit vetve kar vault subm
+  d=$(resolve_project "$arg") || { warn "projekt '$arg' nenalezen"; return 1; }
+  meta="$d/.spanek"
+  name=$(basename "$d")
+  [ -f "$meta" ] || { say "☀️  $name nespí."; return 0; }
+  url=$(meta_get "$meta" URL); vetev=$(meta_get "$meta" VETEV); commit=$(meta_get "$meta" COMMIT)
+  vetve=$(meta_get "$meta" VETVE); kar=$(meta_get "$meta" KARANTENA); vault=$(meta_get "$meta" TREZOR)
+  subm=$(meta_get "$meta" SUBMODULY)
+
+  # ve složce smí být jen cedulka
+  local f other=""
+  for f in "$d"/* "$d"/.[!.]* "$d"/..?*; do
+    [ -e "$f" ] || continue
+    case " $PLACEHOLDERS " in *" $(basename "$f") "*) continue;; esac
+    other="$other $(basename "$f")"
+  done
+  [ -n "$other" ] && die "ve složce $d jsou cizí soubory:$other — přesuň je jinam a zkus to znovu"
+
+  remove_placeholder() { local p; for p in $PLACEHOLDERS; do rm -f "$d/$p"; done; rmdir "$d"; }
+
+  if [ -n "$kar" ] && [ -d "$kar" ]; then
+    say "☀️  Probouzím $name z karantény…"
+    remove_placeholder || die "nejde uvolnit složku $d"
+    mv "$kar" "$d" || die "přesun z karantény selhal (projekt je pořád v $kar)"
+    rm -f "$kar.meta"
+    git -C "$d" fetch --quiet 2>/dev/null && {
+      local behind
+      behind=$(git -C "$d" rev-list --count HEAD..@{u} 2>/dev/null || echo 0)
+      [ "$behind" != "0" ] && say "   GitHub má $behind nových commitů → git pull"
+    }
+  else
+    say "☀️  Probouzím $name z GitHubu…"
+    local tmp; tmp="$(dirname "$d")/.${name}.spanek-probouzeni"
+    [ -e "$tmp" ] && die "existuje rozdělané probouzení $tmp — smaž ho a zkus znovu"
+    local cargs=( clone --quiet )
+    [ "$subm" = "1" ] && cargs+=( --recurse-submodules )
+    if [ -n "$vetev" ]; then
+      git "${cargs[@]}" --branch "$vetev" "$url" "$tmp" 2>/dev/null || { rm -rf "$tmp"; git "${cargs[@]}" "$url" "$tmp"; } \
+        || { rm -rf "$tmp"; die "klonování selhalo — složka zůstává uspaná"; }
+    else
+      git "${cargs[@]}" "$url" "$tmp" || { rm -rf "$tmp"; die "klonování selhalo — složka zůstává uspaná"; }
+      [ -n "$commit" ] && git -C "$tmp" checkout --quiet "$commit" 2>/dev/null
+    fi
+    # git nastavení a hooky
+    if [ -f "$vault/git/config" ]; then
+      cp "$tmp/.git/config" "$tmp/.git/config.po-klonu"
+      cp "$vault/git/config" "$tmp/.git/config"
+    fi
+    [ -f "$vault/git/exclude" ] && mkdir -p "$tmp/.git/info" && cp "$vault/git/exclude" "$tmp/.git/info/exclude"
+    [ -d "$vault/git/hooks" ] && cp -p "$vault/git/hooks/"* "$tmp/.git/hooks/" 2>/dev/null
+    # lokální větve
+    local b rem; rem=$(meta_get "$meta" REMOTE); rem=${rem:-origin}
+    for b in $vetve; do
+      [ "$b" = "$vetev" ] && continue
+      if git -C "$tmp" show-ref --verify --quiet "refs/remotes/$rem/$b"; then
+        git -C "$tmp" show-ref --verify --quiet "refs/heads/$b" || git -C "$tmp" branch --quiet --track "$b" "$rem/$b"
+      else
+        say "   větev '$b' už na GitHubu není (asi sloučená/smazaná)"
+      fi
+    done
+    # lokální soubory z trezoru (nepřepisují soubory z GitHubu)
+    if [ -f "$vault/mistni-soubory.tar.gz" ]; then
+      if tar --version 2>/dev/null | grep -q GNU; then
+        tar -xzf "$vault/mistni-soubory.tar.gz" -C "$tmp" --skip-old-files
+      else
+        tar -xzkf "$vault/mistni-soubory.tar.gz" -C "$tmp"
+      fi || warn "některé lokální soubory se nepodařilo vrátit — záloha zůstává v $vault"
+    fi
+    local cur; cur=$(git -C "$tmp" rev-parse HEAD 2>/dev/null)
+    [ -n "$commit" ] && [ "$cur" != "$commit" ] && say "   GitHub je dál než při uspání (byl ${commit:0:7}, teď ${cur:0:7})"
+    remove_placeholder || { die "nejde uvolnit složku $d (klon je v $tmp)"; }
+    mv "$tmp" "$d" || die "přesun selhal — klon je v $tmp"
+  fi
+
+  [ -f "$vault/spanek.info" ] && echo "PROBUZENO=$(now)" >> "$vault/spanek.info"
+  printf '%s\tprobuzen\t%s\t%s\t%s\n' "$(now)" "$d" "$(basename "$vault")" "$url" >> "$REGISTR"
+  log "probuzen $d"
+  [ -f "$vault/klice.txt" ] && say "   🔑 vráceno: $(tr '\n' ' ' < "$vault/klice.txt")"
+  say "✅ $name je zpět v $d"
+  deps_hint "$d"
+  obsidian_woken "$name"
+  if [ -s "$vault/shrnuti.md" ]; then
+    say ""; say "📝 Kde jsi skončil:"; sed 's/^/   /' "$vault/shrnuti.md"
+  fi
+}
+
+deps_hint() {
+  local d=$1 h=""
+  [ -f "$d/pubspec.yaml" ] && h="$h flutter pub get;"
+  if [ -f "$d/package.json" ]; then
+    if [ -f "$d/pnpm-lock.yaml" ]; then h="$h pnpm install;"
+    elif [ -f "$d/yarn.lock" ]; then h="$h yarn;"
+    else h="$h npm install;"; fi
+  fi
+  [ -f "$d/requirements.txt" ] && h="$h python3 -m venv .venv && .venv/bin/pip install -r requirements.txt;"
+  [ -f "$d/ios/Podfile" ] && [ ! -f "$d/pubspec.yaml" ] && h="$h (cd ios && pod install);"
+  [ -n "$h" ] && say "   Závislosti obnovíš: cd \"$d\" &&${h%;}"
+}
+
+# ---------- příkazy ----------
+cmd_uspi() {
+  DRY=0; YES=0; AUTO=""
+  local args=() a rc=0
+  for a in "$@"; do
+    case "$a" in
+      --zkouska|-n) DRY=1;;
+      --ano|-y) YES=1;;
+      --auto) AUTO=1; YES=1;;
+      *) args+=( "$a" );;
+    esac
+  done
+  [ ${#args[@]} -gt 0 ] || die "použití: spanek uspi <projekt>… [--zkouska] [--ano]"
+  for a in "${args[@]}"; do uspi_jeden "$a" || rc=$?; done
+  return $rc
+}
+
+cmd_probud() {
+  [ $# -gt 0 ] || die "použití: spanek probud <projekt>…"
+  local a rc=0
+  for a in "$@"; do ( probud_jeden "$a" ) || rc=$?; done
+  return $rc
+}
+
+cmd_kontrola() {
+  [ $# -gt 0 ] || set -- .
+  local a d
+  for a in "$@"; do
+    d=$(resolve_project "$a") || { warn "projekt '$a' nenalezen"; continue; }
+    if [ -f "$d/.spanek" ]; then say "💤 $(basename "$d") spí."; continue; fi
+    if kontrola "$d"; then
+      say "✅ $(basename "$d") jde bezpečně uspat. Neaktivní $(dny $(( ($(now) - $(last_activity "$d")) / 86400 )))."
+      local k; k=$(list_keys "$d"); [ -n "$k" ] && say "   🔑 do trezoru by šlo: $(printf '%s' "$k" | tr '\n' ' ')"
+    else
+      print_blockers "$d"
+    fi
+    cleanup_work
+  done
+}
+
+json_str() { # bezpečný JSON řetězec
+  local v=${1-}
+  v=${v//\\/\\\\}; v=${v//\"/\\\"}; v=${v//$'\t'/\\t}; v=${v//$'\n'/\\n}
+  printf '"%s"' "$v"
+}
+json_num() { [ -n "${1-}" ] && printf '%s' "$1" || printf 'null'; }
+json_int() { # celé číslo, nebo null — ať se nerozbije JSON kvůli překlepu v configu
+  case "${1-}" in ''|*[!0-9]*) printf 'null';; *) printf '%s' "$1";; esac
+}
+
+# Strojově čitelný stav pro aplikaci v liště. Stabilní rozhraní — měň jen přidáváním polí.
+cmd_stav_json() {
+  local fast=$1 p name t first=1 act age kb state url slept kar v sum soon
+  t=$(now)
+  printf '{"version":%s,"generatedAt":%s,' "$(json_str "$SPANEK_VERSION")" "$t"
+  printf '"settings":{"staleDays":%s,"warnDays":%s,"quarantineDays":%s,"aiSummary":%s,"roots":[' \
+    "$STALE_DAYS" "$WARN_DAYS" "$QUARANTINE_DAYS" "$( [ "$AI_SUMMARY" = 1 ] && echo true || echo false )"
+  local r rf=1; for r in $ROOTS; do [ $rf = 1 ] || printf ','; rf=0; json_str "$r"; done
+  printf '],"autoApply":%s,"notify":%s,"preciousMaxMB":%s,"ollamaUrl":%s,"ollamaModel":%s,"obsidianDir":%s,"exclude":[' \
+    "$( [ "$AUTO_APPLY" = 1 ] && echo true || echo false )" \
+    "$( [ "$NOTIFY" = 1 ] && echo true || echo false )" \
+    "$(json_int "$PRECIOUS_MAX_MB")" \
+    "$(json_str "$OLLAMA_URL")" "$(json_str "$OLLAMA_MODEL")" "$(json_str "$OBSIDIAN_DIR")"
+  local e ef=1; for e in $EXCLUDE; do [ $ef = 1 ] || printf ','; ef=0; json_str "$e"; done
+  printf ']},"quarantineKB":%s,"projects":[' "$( [ -d "$KARANTENA" ] && du_kb "$KARANTENA" || echo 0)"
+  while IFS= read -r p; do
+    name=$(basename "$p")
+    [ $first = 1 ] || printf ','; first=0
+    if [ -f "$p/.spanek" ]; then
+      url=$(meta_get "$p/.spanek" URL); slept=$(meta_get "$p/.spanek" USPANO)
+      kar=$(meta_get "$p/.spanek" KARANTENA); v=$(meta_get "$p/.spanek" TREZOR)
+      sum=""; [ -s "$v/shrnuti.md" ] && sum="$v/shrnuti.md"
+      printf '{"name":%s,"path":%s,"state":"asleep","idleDays":null,"sleepsInDays":null,"sizeKB":%s,"url":%s,"sleptAt":%s,"inQuarantine":%s,"quarantineUntil":%s,"summaryPath":%s,"protectedBy":null}' \
+        "$(json_str "$name")" "$(json_str "$p")" "$(du_kb "$p")" "$(json_str "$url")" "$(json_num "$slept")" \
+        "$( [ -n "$kar" ] && [ -d "$kar" ] && echo true || echo false )" \
+        "$( [ -n "$kar" ] && [ -d "$kar" ] && echo $((slept + QUARANTINE_DAYS * 86400)) || echo null )" \
+        "$( [ -n "$sum" ] && json_str "$sum" || echo null )"
+    else
+      act=$(last_activity "$p"); age=$(( (t - act) / 86400 )); soon=""
+      local prot=""
+      if is_protected "$p"; then state=protected; prot=$PROTECTED_BY
+      elif [ "$age" -ge "$STALE_DAYS" ]; then state=stale; soon=0
+      elif [ "$age" -ge $((STALE_DAYS - WARN_DAYS)) ]; then state=soon; soon=$((STALE_DAYS - age))
+      else state=active; fi
+      url=$(git -C "$p" remote get-url "$(git -C "$p" remote 2>/dev/null | head -1)" 2>/dev/null)
+      if [ "$fast" = 1 ]; then kb=""; else kb=$(du_kb "$p"); fi
+      printf '{"name":%s,"path":%s,"state":"%s","idleDays":%s,"sleepsInDays":%s,"sizeKB":%s,"url":%s,"lastActivity":%s,"sleptAt":null,"inQuarantine":false,"quarantineUntil":null,"summaryPath":null,"protectedBy":%s}' \
+        "$(json_str "$name")" "$(json_str "$p")" "$state" "$age" "$(json_num "$soon")" "$(json_num "$kb")" \
+        "$( [ -n "$url" ] && json_str "$url" || echo null )" "$act" \
+        "$( [ -n "$prot" ] && json_str "$prot" || echo null )"
+    fi
+  done < <(all_projects)
+  printf ']}\n'
+}
+
+cmd_stav() {
+  local fast=0 json=0 a
+  for a in "$@"; do case "$a" in --rychle) fast=1;; --json) json=1;; esac; done
+  [ "$json" = 1 ] && { cmd_stav_json "$fast"; return; }
+  local p name state age size act t=$(now) total=0
+  printf '%-28s %-22s %-12s %s\n' "PROJEKT" "STAV" "NEČINNÝ" "VELIKOST"
+  while IFS= read -r p; do
+    name=$(basename "$p")
+    if [ -f "$p/.spanek" ]; then
+      state="💤 spí od $(fmt_date "$(meta_get "$p/.spanek" USPANO)" | cut -d' ' -f1-3)"
+      age="—"; size="—"
+    else
+      act=$(last_activity "$p"); age=$(( (t - act) / 86400 ))
+      if is_protected "$p"; then state="🛡  chráněný"
+      elif [ "$age" -ge "$STALE_DAYS" ]; then state="😴 k uspání"
+      elif [ "$age" -ge $((STALE_DAYS - WARN_DAYS)) ]; then state="⏳ uspím za $(dny $((STALE_DAYS - age)))"
+      else state="☀️  aktivní"; fi
+      age=$(dny "$age")
+      if [ "$fast" = 1 ]; then size=""; else local kb; kb=$(du_kb "$p"); total=$((total + kb)); size=$(hsize "$kb"); fi
+    fi
+    printf '%-28s %-22s %-12s %s\n' "$name" "$state" "$age" "$size"
+  done < <(all_projects)
+  [ "$fast" = 1 ] || say "Bdělé projekty zabírají celkem $(hsize "$total")."
+  if [ -d "$KARANTENA" ]; then
+    local kk; kk=$(du_kb "$KARANTENA"); [ "$kk" -gt 4 ] && say "Karanténa: $(hsize "$kk") (smaže se automaticky po $QUARANTINE_DAYS dnech)."
+  fi
+}
+
+cmd_seznam() {
+  local p found=0
+  while IFS= read -r p; do
+    [ -f "$p/.spanek" ] || continue
+    found=1
+    printf '💤 %-26s %s  (%s)\n' "$(basename "$p")" "$(meta_get "$p/.spanek" URL)" "$(fmt_date "$(meta_get "$p/.spanek" USPANO)")"
+  done < <( { all_projects; [ -f "$REGISTR" ] && awk -F'\t' '{print $3}' "$REGISTR"; } | sort -u)
+  [ "$found" = 1 ] || say "Žádný projekt nespí."
+}
+
+cmd_chran() {
+  [ $# -gt 0 ] || set -- .
+  local a d; mkdir -p "$SPANEK_HOME"; touch "$CHRANENE"
+  for a in "$@"; do
+    d=$(resolve_project "$a") || { warn "projekt '$a' nenalezen"; continue; }
+    grep -Fxq "$d" "$CHRANENE" || printf '%s\n' "$d" >> "$CHRANENE"
+    say "🛡  $(basename "$d") se nikdy automaticky neuspí."
+  done
+}
+
+cmd_odchran() {
+  [ $# -gt 0 ] || set -- .
+  local a d
+  [ -f "$CHRANENE" ] || return 0
+  for a in "$@"; do
+    d=$(resolve_project "$a") || { warn "projekt '$a' nenalezen"; continue; }
+    grep -Fxv "$d" "$CHRANENE" > "$CHRANENE.tmp"; mv "$CHRANENE.tmp" "$CHRANENE"
+    say "$(basename "$d") už není chráněný."
+    # Pozor na návratový kód: `[ … ] && …` jako poslední příkaz by z úspěšného
+    # odchran udělal kód 1 (aplikace by hlásila chybu).
+    if [ -f "$d/.spanek-keep" ]; then
+      say "   (pozor: v projektu je ještě soubor .spanek-keep)"
+    fi
+  done
+  return 0
+}
+
+cmd_auto() {
+  local apply=0
+  case "${1:-}" in
+    --apply) apply=1;;
+    --z-planovace) apply=$AUTO_APPLY;;
+  esac
+  mkdir -p "$SPANEK_HOME"
+  SPANEK_LOCK="$SPANEK_HOME/.zamek"
+  if ! mkdir "$SPANEK_LOCK" 2>/dev/null; then
+    if [ $(( $(now) - $(mtime "$SPANEK_LOCK") )) -gt 21600 ]; then rmdir "$SPANEK_LOCK"; mkdir "$SPANEK_LOCK"; else say "spanek auto už běží."; return 0; fi
+  fi
+  trap 'rmdir "$SPANEK_LOCK" 2>/dev/null' EXIT
+
+  local t; t=$(now)
+  local uspano="" brzy="" nelze="" smazano="" m
+
+  # 1) vyčistit karanténu a staré zálohy
+  if [ -d "$KARANTENA" ]; then
+    for m in "$KARANTENA"/*.meta; do
+      [ -f "$m" ] || continue
+      local usp; usp=$(meta_get "$m" USPANO)
+      if [ $(( t - usp )) -ge $(( QUARANTINE_DAYS * 86400 )) ]; then
+        smazano="$smazano $(meta_get "$m" PROJEKT)"
+        if [ "$apply" = 1 ]; then
+          rm -rf "${m%.meta}" && rm -f "$m" && log "karanténa smazána ${m%.meta}"
+        fi
+      fi
+    done
+  fi
+  if [ -d "$TREZOR" ] && [ "$apply" = 1 ]; then
+    for m in "$TREZOR"/*/spanek.info; do
+      [ -f "$m" ] || continue
+      local pr; pr=$(meta_get "$m" PROBUZENO)
+      [ -n "$pr" ] && [ $(( t - pr )) -ge $(( VAULT_KEEP_DAYS * 86400 )) ] && rm -rf "$(dirname "$m")" && log "trezor smazán $(dirname "$m")"
+    done
+  fi
+
+  # 2) projít projekty
+  local newc; newc=$(mktemp "${TMPDIR:-/tmp}/spanek-kand.XXXXXX")
+  local p name act age flagged notified line
+  while IFS= read -r p; do
+    [ -f "$p/.spanek" ] && continue
+    is_protected "$p" && continue
+    name=$(basename "$p")
+    act=$(last_activity "$p"); age=$(( (t - act) / 86400 ))
+    [ "$age" -ge $((STALE_DAYS - WARN_DAYS)) ] || continue
+    line=$( [ -f "$KANDIDATI" ] && awk -F'\t' -v p="$p" '$1==p' "$KANDIDATI" | head -1 )
+    flagged=$(printf '%s' "$line" | cut -f2); flagged=${flagged:-$t}
+    notified=$(printf '%s' "$line" | cut -f3); notified=${notified:-0}
+    local wait_age=$((STALE_DAYS - age)) wait_flag=$(( WARN_DAYS - (t - flagged) / 86400 ))
+    [ "$wait_flag" -gt "$wait_age" ] && wait_age=$wait_flag
+    if [ "$wait_age" -le 0 ]; then
+      if [ "$apply" = 1 ]; then
+        local out; out=$(DRY=0 YES=1 AUTO=1 uspi_jeden "$p" 2>&1); local rc=$?
+        if [ $rc = 0 ]; then uspano="$uspano $name"; continue; fi
+        if [ "$notified" = 0 ]; then nelze="$nelze $name"; notified=1; fi
+        printf '%s\n' "$out" >> "$SPANEK_HOME/posledni-auto.txt.tmp"
+      else
+        if kontrola "$p"; then uspano="$uspano $name"; else [ "$notified" = 0 ] && nelze="$nelze $name"; print_blockers "$p" >> "$SPANEK_HOME/posledni-auto.txt.tmp"; fi
+        cleanup_work
+      fi
+    else
+      [ "$flagged" = "$t" ] && brzy="$brzy $name($(dny "$wait_age"))"
+    fi
+    printf '%s\t%s\t%s\n' "$p" "$flagged" "$notified" >> "$newc"
+  done < <(all_projects)
+  mv "$newc" "$KANDIDATI"
+
+  # 3) zpráva
+  {
+    echo "spanek auto — $(fmt_date "$t") $( [ "$apply" = 1 ] || echo '(jen přehled, nic se neměnilo)')"
+    [ -n "$uspano" ] && echo "$( [ "$apply" = 1 ] && echo 'Uspáno' || echo 'Uspal bych'):$uspano"
+    [ -n "$brzy" ] && echo "Brzy uspím:$brzy"
+    [ -n "$nelze" ] && echo "Nejde uspat:$nelze"
+    [ -n "$smazano" ] && echo "Karanténa $( [ "$apply" = 1 ] && echo 'smazána' || echo 'ke smazání'):$smazano"
+    [ -f "$SPANEK_HOME/posledni-auto.txt.tmp" ] && { echo; cat "$SPANEK_HOME/posledni-auto.txt.tmp"; }
+  } > "$SPANEK_HOME/posledni-auto.txt"
+  rm -f "$SPANEK_HOME/posledni-auto.txt.tmp"
+  cat "$SPANEK_HOME/posledni-auto.txt"
+  log "auto apply=$apply uspano=[$uspano] brzy=[$brzy] nelze=[$nelze]"
+
+  local msg=""
+  [ -n "$uspano" ] && [ "$apply" = 1 ] && msg="Uspáno:$uspano. "
+  [ -n "$brzy" ] && msg="${msg}Brzy uspím:$brzy (spanek chran <projekt> = nechat). "
+  [ -n "$nelze" ] && msg="${msg}Nejde uspat:$nelze (spanek kontrola <projekt>)."
+  [ -n "$msg" ] && notify "$msg"
+  return 0
+}
+
+cmd_shrnuti() {
+  [ $# -gt 0 ] || set -- .
+  local a d tmp
+  for a in "$@"; do
+    d=$(resolve_project "$a") || { warn "projekt '$a' nenalezen"; continue; }
+    if [ -f "$d/.spanek" ]; then
+      local v; v=$(meta_get "$d/.spanek" TREZOR)
+      if [ -s "$v/shrnuti.md" ]; then cat "$v/shrnuti.md"; else say "$(basename "$d") spí a shrnutí nemá."; fi
+      continue
+    fi
+    tmp=$(mktemp "${TMPDIR:-/tmp}/spanek-shrnuti.XXXXXX")
+    say "📝 $(basename "$d") — shrnutí (lokální AI, chvíli to trvá)…"
+    if AI_SUMMARY=1 ai_summary "$d" "$tmp"; then cat "$tmp"; else warn "${AI_ERR:-shrnutí se nepovedlo}"; fi
+    rm -f "$tmp"
+  done
+}
+
+cmd_napoveda() {
+  cat <<EOF
+spanek $SPANEK_VERSION — uspávání projektů z GitHubu, aby nezabíraly disk
+
+  spanek stav [--rychle] [--json]  přehled projektů v $ROOTS (--json pro aplikace)
+  spanek kontrola [projekt]     co brání uspání (nic nemění)
+  spanek uspi <projekt>…        uspí projekt (zeptá se; --zkouska, --ano)
+  spanek probud <projekt>…      vrátí projekt přesně na své místo
+  spanek seznam                 všechny spící projekty
+  spanek chran [projekt]        nikdy automaticky neuspávat
+  spanek odchran [projekt]      zrušit ochranu
+  spanek shrnuti [projekt]      AI shrnutí „kde jsem skončil“ (lokální Ollama)
+  spanek modely                 stav Ollamy a dostupné modely (JSON, pro aplikaci)
+  spanek auto [--apply]         uspí projekty nečinné $STALE_DAYS+ dní (bez --apply jen přehled)
+
+Projekt můžeš zadat cestou (.) nebo jen názvem složky (trainer-app).
+Nastavení: $SPANEK_HOME/config    Log: $LOGFILE
+EOF
+}
+
+case "${1:-napoveda}" in
+  stav|status)        shift; cmd_stav "$@";;
+  kontrola|check)     shift; cmd_kontrola "$@";;
+  uspi|sleep)         shift; cmd_uspi "$@";;
+  probud|wake)        shift; cmd_probud "$@";;
+  seznam|list)        shift; cmd_seznam "$@";;
+  chran|protect)      shift; cmd_chran "$@";;
+  odchran|unprotect)  shift; cmd_odchran "$@";;
+  auto)               shift; cmd_auto "$@";;
+  shrnuti|summary)    shift; cmd_shrnuti "$@";;
+  modely|models)      shift; cmd_modely "$@";;
+  verze|--version)    echo "spanek $SPANEK_VERSION";;
+  napoveda|help|-h|--help) cmd_napoveda;;
+  *) cmd_napoveda; exit 1;;
+esac

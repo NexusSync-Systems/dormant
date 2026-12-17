@@ -1,0 +1,11 @@
+{
+  "version": "1.2.0",
+  "projects": [
+    { "path": "/Users/test/Projects/jen-cesta" },
+    { "name": "bez-stavu", "path": "/Users/test/Projects/bez-stavu", "idleDays": 4 },
+    { "name": "null-vsude", "path": "/Users/test/Projects/null-vsude", "state": null,
+      "idleDays": null, "sleepsInDays": null, "sizeKB": null, "url": null,
+      "lastActivity": null, "sleptAt": null, "inQuarantine": null,
+      "quarantineUntil": null, "summaryPath": null }
+  ]
+}

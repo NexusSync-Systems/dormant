@@ -1,0 +1,4259 @@
+{
+  "sourceLanguage" : "cs",
+  "strings" : {
+    "" : {
+      "shouldTranslate" : false
+    },
+    "… a dalších %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "… and %lld more"
+          }
+        }
+      }
+    },
+    "„%@“ obsahuje mezeru a `dormant` dělí %@ podle mezer" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "„%1$@“ obsahuje mezeru a `dormant` dělí %2$@ podle mezer"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” contains a space and `dormant` splits %@ on spaces"
+          }
+        }
+      }
+    },
+    "%@ — v tom, co by odešlo, je tajemství nebo příliš velký soubor. Odstraň ho z commitů (nebo přidej do .gitignore) a zkus to znovu." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ — what would be pushed contains a secret or a file that is too large. Remove it from the commits (or add it to .gitignore) and try again."
+          }
+        }
+      }
+    },
+    "%@ · %@" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ · %2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · %@"
+          }
+        }
+      }
+    },
+    "%@ · %@ — moc velký pro tento Mac" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ · %2$@ — moc velký pro tento Mac"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · %@ — too large for this Mac"
+          }
+        }
+      }
+    },
+    "%@ · větev %@" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ · větev %2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · branch %@"
+          }
+        }
+      }
+    },
+    "%@ (%lld)" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ (%2$lld)"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ (%lld)"
+          }
+        }
+      }
+    },
+    "%@ je pořád chráněný — drží ho vzor v PROTECT." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is still protected — a pattern in PROTECT keeps it."
+          }
+        }
+      }
+    },
+    "%@ je zpět z GitHubu" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is back from GitHub"
+          }
+        }
+      }
+    },
+    "%@ je zpět z karantény" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is back from quarantine"
+          }
+        }
+      }
+    },
+    "%@ musí být mezi %lld a %lld." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ musí být mezi %2$lld a %3$lld."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ must be between %lld and %lld."
+          }
+        }
+      }
+    },
+    "%@ Nainstaluješ ho v Terminálu: ollama pull %@" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ Nainstaluješ ho v Terminálu: ollama pull %2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ Install it in Terminal: ollama pull %@"
+          }
+        }
+      }
+    },
+    "%@ nejde uspat — zobrazit proč" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ can't be put to sleep — show why"
+          }
+        }
+      }
+    },
+    "%@ se uspí při příští kontrole" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ goes to sleep at the next check"
+          }
+        }
+      }
+    },
+    "%@ se uspí za %@" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ se uspí za %2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ goes to sleep in %@"
+          }
+        }
+      }
+    },
+    "%@ spí" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is asleep"
+          }
+        }
+      }
+    },
+    "%@ zůstává uspaný." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ stays asleep."
+          }
+        }
+      }
+    },
+    "%@: „%@“ není celé číslo." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@: „%2$@“ není celé číslo."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: “%@” is not a whole number."
+          }
+        }
+      }
+    },
+    "%@: GitHub dočasně omezil dotazy" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: GitHub is temporarily rate-limiting requests"
+          }
+        }
+      }
+    },
+    "%@: GitHub není dostupný (síť)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: GitHub isn't reachable (network)"
+          }
+        }
+      }
+    },
+    "%@: přihlášení se nepodařilo přečíst z Klíčenky" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: couldn't read the sign-in from Keychain"
+          }
+        }
+      }
+    },
+    "%@: přihlášení vypršelo nebo bylo odvoláno" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: the sign-in expired or was revoked"
+          }
+        }
+      }
+    },
+    "%lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld"
+          }
+        }
+      }
+    },
+    "%lld bdělých" : {
+      "localizations" : {
+        "cs" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld bdělé"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld bdělý"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld bdělých"
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld awake"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld awake"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld commitů" : {
+      "localizations" : {
+        "cs" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld commity"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld commit"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld commitů"
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld commit"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld commits"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld dní" : {
+      "localizations" : {
+        "cs" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld dny"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld den"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld dní"
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld day"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld days"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld dní (do té doby probuzení okamžitě a bez internetu)" : {
+      "localizations" : {
+        "cs" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld dny (do té doby probuzení okamžitě a bez internetu)"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld den (do té doby probuzení okamžitě a bez internetu)"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld dní (do té doby probuzení okamžitě a bez internetu)"
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld day (until then, waking is instant and works offline)"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld days (until then, waking is instant and works offline)"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld modelů" : {
+      "localizations" : {
+        "cs" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld modely"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld model"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld modelů"
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld model"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld models"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld položek" : {
+      "localizations" : {
+        "cs" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld položky"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld položka"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld položek"
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld item"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld items"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld spí" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld asleep"
+          }
+        }
+      }
+    },
+    "•" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "•"
+          }
+        }
+      }
+    },
+    "→ %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "→ %@"
+          }
+        }
+      }
+    },
+    "−" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "−"
+          }
+        }
+      }
+    },
+    "0 = mazat hned, probuzení pak vždy z GitHubu" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "0 = delete right away; waking then always comes from GitHub"
+          }
+        }
+      }
+    },
+    "Aktivní" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Active"
+          }
+        }
+      }
+    },
+    "Aktualizovat" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Update"
+          }
+        }
+      }
+    },
+    "Aktualizovat a zkusit znovu" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Update and try again"
+          }
+        }
+      }
+    },
+    "Aplikace běží z dočasné kopie (otevřená přímo z DMG). Přetáhni Dormant do Aplikací a spusť ho odtud." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The app is running from a temporary copy (opened straight from the DMG). Drag Dormant to Applications and open it from there."
+          }
+        }
+      }
+    },
+    "Aplikace je jen obal nad příkazem dormant. Nainstaluju ho do ~/.local/bin (plánovač už existuje, nechám ho být)." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The app is a front end for the dormant command. I'll install it to ~/.local/bin (the scheduler already exists, I'll leave it alone)."
+          }
+        }
+      }
+    },
+    "Aplikace je jen obal nad příkazem dormant. Nainstaluju ho do ~/.local/bin a nastavím denní kontrolu." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The app is a front end for the dormant command. I'll install it to ~/.local/bin and set up the daily check."
+          }
+        }
+      }
+    },
+    "Aplikace není v Aplikacích. Po přesunutí jinam přestane spouštění po přihlášení platit — přetáhni Dormant do Aplikací." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The app isn't in Applications. If it moves, open at login stops working — drag Dormant to Applications."
+          }
+        }
+      }
+    },
+    "archiv" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "archive"
+          }
+        }
+      }
+    },
+    "Archivované" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Archived"
+          }
+        }
+      }
+    },
+    "Aspoň jedna složka tam zůstat musí" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "At least one folder has to stay"
+          }
+        }
+      }
+    },
+    "Automat ještě nic nehlásil." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The scheduler hasn't reported anything yet."
+          }
+        }
+      }
+    },
+    "Automat opravdu uspává" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scheduler really puts projects to sleep"
+          }
+        }
+      }
+    },
+    "Automatická kontrola běží moc dlouho. Zkus to za chvíli." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The automatic check is taking too long. Try again in a moment."
+          }
+        }
+      }
+    },
+    "automaticky" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "automatic"
+          }
+        }
+      }
+    },
+    "automaticky (%@)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "automatic (%@)"
+          }
+        }
+      }
+    },
+    "Automaticky hledat aktualizace" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check for updates automatically"
+          }
+        }
+      }
+    },
+    "Autorizovat pro %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Authorize for %@"
+          }
+        }
+      }
+    },
+    "Běží" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Running"
+          }
+        }
+      }
+    },
+    "Brzy uspím" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sleeping soon"
+          }
+        }
+      }
+    },
+    "build/závislosti" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "build/dependencies"
+          }
+        }
+      }
+    },
+    "Čekám na potvrzení…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for confirmation…"
+          }
+        }
+      }
+    },
+    "Celé hlášení" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Full report"
+          }
+        }
+      }
+    },
+    "celkem na disku" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "total on disk"
+          }
+        }
+      }
+    },
+    "Chráněné" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Protected"
+          }
+        }
+      }
+    },
+    "Chráněný" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Protected"
+          }
+        }
+      }
+    },
+    "chráněný · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "protected · %@"
+          }
+        }
+      }
+    },
+    "Chráním…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Protecting…"
+          }
+        }
+      }
+    },
+    "Chránit" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Protect"
+          }
+        }
+      }
+    },
+    "Chránit projekt můžeš v menu u jeho řádku, nebo tlačítkem Nechat v notifikaci." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You can protect a project from the menu on its row, or with the Keep button in a notification."
+          }
+        }
+      }
+    },
+    "Chyba: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Error: %@"
+          }
+        }
+      }
+    },
+    "Client ID" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Client ID"
+          }
+        }
+      }
+    },
+    "Client ID vypadá jinak — zkopíruj ho z nastavení OAuth aplikace na serveru." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "That doesn't look like a Client ID — copy it from the OAuth app settings on the server."
+          }
+        }
+      }
+    },
+    "Commity a tagy, které chybí na GitHubu, tam pošlu (bez --force) a projekt uspím." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I'll push the commits and tags that are missing on GitHub (without --force) and put the project to sleep."
+          }
+        }
+      }
+    },
+    "Další pro %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "More for %@"
+          }
+        }
+      }
+    },
+    "Další účet připojíš tak, že se na GitHubu nejdřív přepneš na něj." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To connect another account, switch to it on GitHub first."
+          }
+        }
+      }
+    },
+    "Další účty přidáš v Nastavení → GitHub." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add more accounts in Settings → GitHub."
+          }
+        }
+      }
+    },
+    "Denní kontrola jen upozorní, nic neuspí." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The daily check only notifies you, it puts nothing to sleep."
+          }
+        }
+      }
+    },
+    "Denní kontrola není nastavená" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The daily check isn't set up"
+          }
+        }
+      }
+    },
+    "Denní kontrola projekty uspává." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The daily check puts projects to sleep."
+          }
+        }
+      }
+    },
+    "dní" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "days"
+          }
+        }
+      }
+    },
+    "do té doby je probuzení okamžité a bez internetu" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "until then, waking is instant and works offline"
+          }
+        }
+      }
+    },
+    "do trezoru" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "to the vault"
+          }
+        }
+      }
+    },
+    "Doporučujeme %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "We recommend %@."
+          }
+        }
+      }
+    },
+    "Dormant" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dormant"
+          }
+        }
+      }
+    },
+    "Dormant — projekty" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dormant — Projects"
+          }
+        }
+      }
+    },
+    "Dormant je nový název aplikace Spánek. Projekty i nastavení zůstaly. Spouštění po přihlášení se přenést nedá, zapni ho prosím znovu." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dormant is the new name of the Spánek app. Your projects and settings are still here. Open at login can't be carried over, please turn it on again."
+          }
+        }
+      }
+    },
+    "Dormant je zaregistrovaný, ale systém ho nespustí." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dormant is registered, but the system won't open it."
+          }
+        }
+      }
+    },
+    "Dormant nic nepushuje bez tvého kliknutí. Automat jen čte. Přihlášení je uložené v Klíčence tohohle Macu." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dormant never pushes anything without your click. The scheduler only reads. The sign-in is stored in this Mac's Keychain."
+          }
+        }
+      }
+    },
+    "Dormant po přihlášení nespustí." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dormant won't open at login."
+          }
+        }
+      }
+    },
+    "Dormant po přihlášení nespustí. Denní kontrola běží dál i bez aplikace." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dormant won't open at login. The daily check keeps running without the app."
+          }
+        }
+      }
+    },
+    "Dormant teď používá přihlášení, které máš nastavené v gitu. S připojeným účtem dosáhne i na soukromé repozitáře." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dormant currently uses the sign-in you have set up in git. With a connected account it can reach private repositories too."
+          }
+        }
+      }
+    },
+    "Dormant, %lld brzy k uspání" : {
+      "localizations" : {
+        "cs" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Dormant, %lld brzy k uspání"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Dormant, %lld brzy k uspání"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Dormant, %lld brzy k uspání"
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Dormant, %lld going to sleep soon"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Dormant, %lld going to sleep soon"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "GitHub" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub"
+          }
+        }
+      }
+    },
+    "GitHub dočasně omezil dotazy" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub is temporarily rate-limiting requests"
+          }
+        }
+      }
+    },
+    "GitHub neodpovídá: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub isn't responding: %@"
+          }
+        }
+      }
+    },
+    "GitHub přihlášení odmítl: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub rejected the sign-in: %@"
+          }
+        }
+      }
+    },
+    "github.firma.cz" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "github.example.com"
+          }
+        }
+      }
+    },
+    "Hlášení automatu" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scheduler Report"
+          }
+        }
+      }
+    },
+    "Hledat příkaz dormant znovu" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Look for the dormant command again"
+          }
+        }
+      }
+    },
+    "Hledat projekt" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search projects"
+          }
+        }
+      }
+    },
+    "Hotovo" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Done"
+          }
+        }
+      }
+    },
+    "Ikona Dormantu bude v liště hned po přihlášení." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dormant's icon will be in the menu bar right after you log in."
+          }
+        }
+      }
+    },
+    "Instaluji příkaz…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installing the command…"
+          }
+        }
+      }
+    },
+    "Instaluji…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installing…"
+          }
+        }
+      }
+    },
+    "Je k dispozici Dormant %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dormant %@ is available"
+          }
+        }
+      }
+    },
+    "je na GitHubu" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "is on GitHub"
+          }
+        }
+      }
+    },
+    "je v ní $( — to by shell spustil" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "it contains $( — the shell would run it"
+          }
+        }
+      }
+    },
+    "je v ní nový řádek" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "it contains a newline"
+          }
+        }
+      }
+    },
+    "je v ní nulový bajt" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "it contains a null byte"
+          }
+        }
+      }
+    },
+    "je v ní zpětný apostrof — to by shell spustil" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "it contains a backtick — the shell would run it"
+          }
+        }
+      }
+    },
+    "Jednou denně se podívá na GitHub, jestli nevyšla nová verze. Než se cokoli nainstaluje, zeptá se." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Checks GitHub once a day for a new version. Asks before installing anything."
+          }
+        }
+      }
+    },
+    "Karanténa" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quarantine"
+          }
+        }
+      }
+    },
+    "karanténa %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "quarantine %@"
+          }
+        }
+      }
+    },
+    "Karanténa %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quarantine %@"
+          }
+        }
+      }
+    },
+    "Kde jsi skončil" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Where you left off"
+          }
+        }
+      }
+    },
+    "Klíče a tajemství půjdou do trezoru" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keys and secrets will go to the vault"
+          }
+        }
+      }
+    },
+    "Klíčenka: %@ (%d)" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Klíčenka: %1$@ (%2$d)"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keychain: %@ (%d)"
+          }
+        }
+      }
+    },
+    "Kód %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Code %@"
+          }
+        }
+      }
+    },
+    "kód %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "code %lld"
+          }
+        }
+      }
+    },
+    "kód + .git" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "code + .git"
+          }
+        }
+      }
+    },
+    "Kód vypršel. Zkus to znovu." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The code expired. Try again."
+          }
+        }
+      }
+    },
+    "Kontrola nanečisto" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dry run"
+          }
+        }
+      }
+    },
+    "Kopírovat" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy"
+          }
+        }
+      }
+    },
+    "Limit lokálních souborů mimo git" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Limit for local files outside git"
+          }
+        }
+      }
+    },
+    "Lokální AI na tom pracuje, chvíli to trvá…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The local AI is working on it, this takes a moment…"
+          }
+        }
+      }
+    },
+    "lokální soubory" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "local files"
+          }
+        }
+      }
+    },
+    "Model" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Model"
+          }
+        }
+      }
+    },
+    "Model %@ (%@) zabere víc než polovinu paměti tohoto Macu (%@). Mac začne odkládat paměť na disk: načtení modelu může trvat minuty a ostatní aplikace mezitím zpomalí. Vyber menší model." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Model %1$@ (%2$@) zabere víc než polovinu paměti tohoto Macu (%3$@). Mac začne odkládat paměť na disk: načtení modelu může trvat minuty a ostatní aplikace mezitím zpomalí. Vyber menší model."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The model %@ (%@) takes more than half of this Mac's memory (%@). The Mac will start swapping to disk: loading the model can take minutes and other apps slow down meanwhile. Choose a smaller model."
+          }
+        }
+      }
+    },
+    "Na GitHub jsem nic neposlal" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing was pushed to GitHub"
+          }
+        }
+      }
+    },
+    "Na GitHub odejde" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Going to GitHub"
+          }
+        }
+      }
+    },
+    "Na GitHubu" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On GitHub"
+          }
+        }
+      }
+    },
+    "Na GitHubu (%lld)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On GitHub (%lld)"
+          }
+        }
+      }
+    },
+    "Na GitHubu není nic s „%@“, co bys neměl na disku." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing on GitHub matching “%@” that isn't already on your disk."
+          }
+        }
+      }
+    },
+    "Na GitHubu si můžeš udělat vlastní fork a commity poslat tam." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You can make your own fork on GitHub and push the commits there."
+          }
+        }
+      }
+    },
+    "Načíst znovu" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reload"
+          }
+        }
+      }
+    },
+    "Načítám repozitáře z GitHubu…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loading repositories from GitHub…"
+          }
+        }
+      }
+    },
+    "Načítám stav…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loading status…"
+          }
+        }
+      }
+    },
+    "Nad limit se projekt neuspí — mohlo by jít o data, která nejsou nikde jinde." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Above the limit a project isn't put to sleep — it might be data that exists nowhere else."
+          }
+        }
+      }
+    },
+    "Nainstalovaný je ještě spanek 1.1" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installed is still spanek 1.1"
+          }
+        }
+      }
+    },
+    "Nainstalovaný je příkaz %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installed is command %@"
+          }
+        }
+      }
+    },
+    "Nainstalovaný je starší sestavení" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "An older build is installed"
+          }
+        }
+      }
+    },
+    "Nainstalovat příkaz" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Install command"
+          }
+        }
+      }
+    },
+    "Nainstaluje příkaz dormant a denní kontrolu v 10:07" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installs the dormant command and the daily check at 10:07"
+          }
+        }
+      }
+    },
+    "Naklonuje %@ do složky s projekty" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clones %@ into the projects folder"
+          }
+        }
+      }
+    },
+    "Nastav ji v Nastavení → Složky." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Set it in Settings → Folders."
+          }
+        }
+      }
+    },
+    "Nastavení" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Settings"
+          }
+        }
+      }
+    },
+    "Nastavení jsem vrátil, protože by `dormant` přestal fungovat: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I reverted the setting because `dormant` would stop working: %@"
+          }
+        }
+      }
+    },
+    "Nastavení organizace" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Organization settings"
+          }
+        }
+      }
+    },
+    "Nastavení se nepodařilo uložit: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't save the setting: %@"
+          }
+        }
+      }
+    },
+    "Nastavit" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Set up"
+          }
+        }
+      }
+    },
+    "Nastavuji…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Setting up…"
+          }
+        }
+      }
+    },
+    "Název" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Name"
+          }
+        }
+      }
+    },
+    "název složky" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "folder name"
+          }
+        }
+      }
+    },
+    "Neběží" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not running"
+          }
+        }
+      }
+    },
+    "nečekaná odpověď" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "unexpected response"
+          }
+        }
+      }
+    },
+    "Nechat" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep"
+          }
+        }
+      }
+    },
+    "Nechat je na Terminálu" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leave them to Terminal"
+          }
+        }
+      }
+    },
+    "nečinnost neznámá" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "inactivity unknown"
+          }
+        }
+      }
+    },
+    "nečinný %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "idle %@"
+          }
+        }
+      }
+    },
+    "Nejde bezpečně uspat" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can't be put to sleep safely"
+          }
+        }
+      }
+    },
+    "nejde ověřit, GitHub neodpovídá" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "can't verify, GitHub isn't responding"
+          }
+        }
+      }
+    },
+    "Nejde uspat: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can't sleep: %@"
+          }
+        }
+      }
+    },
+    "Nejdřív připoj účet GitHubu, pod kterým repo vznikne." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "First connect the GitHub account the repository will be created under."
+          }
+        }
+      }
+    },
+    "Nejdřív ukážu, co přesně odejde." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I'll show you exactly what will be pushed first."
+          }
+        }
+      }
+    },
+    "Není co hlásit." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing to report."
+          }
+        }
+      }
+    },
+    "neplatné jméno účtu" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "invalid account name"
+          }
+        }
+      }
+    },
+    "Neplatný název nastavení „%@“." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Invalid setting name “%@”."
+          }
+        }
+      }
+    },
+    "Než Dormant projekt uspí, ověří, že je celý na GitHubu. S připojeným účtem to zvládne i u soukromých repozitářů. Bez tvého kliknutí nic nepushuje." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Before Dormant puts a project to sleep, it verifies that all of it is on GitHub. With a connected account it can do that for private repositories too. It never pushes anything without your click."
+          }
+        }
+      }
+    },
+    "neznámá chyba" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "unknown error"
+          }
+        }
+      }
+    },
+    "Neznámý" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unknown"
+          }
+        }
+      }
+    },
+    "neznámý stav" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "unknown state"
+          }
+        }
+      }
+    },
+    "Neznámý stav" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unknown state"
+          }
+        }
+      }
+    },
+    "neznámý stav „%@“" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "unknown state “%@”"
+          }
+        }
+      }
+    },
+    "Nikdy s --force. Soubory jsem zkontroloval: žádná tajemství ani soubory nad 50 MB." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Never with --force. I checked the files: no secrets and no files over 50 MB."
+          }
+        }
+      }
+    },
+    "Notifikace" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notifications"
+          }
+        }
+      }
+    },
+    "Notifikace mají tlačítka Nechat a Ukázat. V configu je NOTIFY=0, aby je příkaz neposílal taky." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notifications have Keep and Show buttons. The config has NOTIFY=0 so the command doesn't send them too."
+          }
+        }
+      }
+    },
+    "Notifikace nechodí: aplikace je neposílá a v configu je NOTIFY=0." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No notifications: the app doesn't send them and NOTIFY=0 is set in the config."
+          }
+        }
+      }
+    },
+    "Notifikace posílá aplikace" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The app sends notifications"
+          }
+        }
+      }
+    },
+    "Notifikace posílá příkaz dormant (NOTIFY=1), bez tlačítek." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The dormant command sends notifications (NOTIFY=1), without buttons."
+          }
+        }
+      }
+    },
+    "Notifikace v aplikaci" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notifications in the app"
+          }
+        }
+      }
+    },
+    "NOTIFY v configu" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NOTIFY in the config"
+          }
+        }
+      }
+    },
+    "Nová verze %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New version %@"
+          }
+        }
+      }
+    },
+    "Nové sestavení příkazu" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New build of the command"
+          }
+        }
+      }
+    },
+    "Nové verze hledá jen po kliknutí na Zkontrolovat." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Looks for new versions only when you click Check."
+          }
+        }
+      }
+    },
+    "Obecné" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "General"
+          }
+        }
+      }
+    },
+    "Obnovit" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Refresh"
+          }
+        }
+      }
+    },
+    "Obnovit stav" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Refresh status"
+          }
+        }
+      }
+    },
+    "Ochrana" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Protection"
+          }
+        }
+      }
+    },
+    "Odebrat" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove"
+          }
+        }
+      }
+    },
+    "Odebrat složku %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove folder %@"
+          }
+        }
+      }
+    },
+    "Odejdou větve %@ a tagy %@. Soubory z .gitignore ne; tajemství ani soubory nad 50 MB jsem nenašel." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Odejdou větve %1$@ a tagy %2$@. Soubory z .gitignore ne; tajemství ani soubory nad 50 MB jsem nenašel."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Branches %@ and tags %@ will be pushed. Files from .gitignore won't; I found no secrets and no files over 50 MB."
+          }
+        }
+      }
+    },
+    "Odejdou větve %@. Soubory z .gitignore ne; tajemství ani soubory nad 50 MB jsem nenašel." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Branches %@ will be pushed. Files from .gitignore won't; I found no secrets and no files over 50 MB."
+          }
+        }
+      }
+    },
+    "Odhlásit" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign Out"
+          }
+        }
+      }
+    },
+    "Odhlásit účet %@?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign out account %@?"
+          }
+        }
+      }
+    },
+    "Odhlásit…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign Out…"
+          }
+        }
+      }
+    },
+    "odpovídá vzoru v PROTECT" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "matches a pattern in PROTECT"
+          }
+        }
+      }
+    },
+    "Ollama" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ollama"
+          }
+        }
+      }
+    },
+    "Organizace %@ musí aplikaci Dormant povolit. Když jsi její správce, povol ji v nastavení organizace (Third-party access → Dormant → Grant). Jinak o to požádej — správce dostane upozornění." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Organization %@ has to approve the Dormant app. If you're its admin, approve it in the organization settings (Third-party access → Dormant → Grant). Otherwise request it — the admin gets a notification."
+          }
+        }
+      }
+    },
+    "Organizace %@ používá jednotné přihlášení (SAML SSO). Přihlášení Dormantu pro ni autorizuj na GitHubu a zkus to znovu." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Organization %@ uses single sign-on (SAML SSO). Authorize Dormant's sign-in for it on GitHub and try again."
+          }
+        }
+      }
+    },
+    "Organizace: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Organizations: %@"
+          }
+        }
+      }
+    },
+    "Otevřít na GitHubu" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open on GitHub"
+          }
+        }
+      }
+    },
+    "Otevřít Oznámení" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Notifications"
+          }
+        }
+      }
+    },
+    "Otevřít Oznámení v Nastavení systému" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Notifications in System Settings"
+          }
+        }
+      }
+    },
+    "Otevřít Položky při přihlášení" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Login Items"
+          }
+        }
+      }
+    },
+    "Otevřít přehled projektů v okně" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open the project overview in a window"
+          }
+        }
+      }
+    },
+    "Otevřít v Terminálu" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open in Terminal"
+          }
+        }
+      }
+    },
+    "Otevřít ve VS Code" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open in VS Code"
+          }
+        }
+      }
+    },
+    "Ov23li…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ov23li…"
+          }
+        }
+      }
+    },
+    "Ověřit znovu" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check again"
+          }
+        }
+      }
+    },
+    "ověřuji…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "checking…"
+          }
+        }
+      }
+    },
+    "Píšu shrnutí…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Writing a summary…"
+          }
+        }
+      }
+    },
+    "Podrobnosti" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Details"
+          }
+        }
+      }
+    },
+    "Pokračovat" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continue"
+          }
+        }
+      }
+    },
+    "Pokračovat k přihlášení" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continue to sign in"
+          }
+        }
+      }
+    },
+    "Posílám na GitHub a uspávám…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pushing to GitHub and putting to sleep…"
+          }
+        }
+      }
+    },
+    "Poslat na GitHub a uspat %@?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Push to GitHub and put %@ to sleep?"
+          }
+        }
+      }
+    },
+    "Poslední automatická kontrola" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Last automatic check"
+          }
+        }
+      }
+    },
+    "Použije se přihlášení, které máš nastavené v gitu" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The sign-in set up in your git will be used"
+          }
+        }
+      }
+    },
+    "Použít pro automat na pozadí" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use for the background scheduler"
+          }
+        }
+      }
+    },
+    "Povol ho v Nastavení systému → Obecné → Položky při přihlášení." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow it in System Settings → General → Login Items."
+          }
+        }
+      }
+    },
+    "Požádat o povolení" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Request approval"
+          }
+        }
+      }
+    },
+    "Poznámky v Obsidianu" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notes in Obsidian"
+          }
+        }
+      }
+    },
+    "pracuješ dnes" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "worked on today"
+          }
+        }
+      }
+    },
+    "Přeskočit" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skip"
+          }
+        }
+      }
+    },
+    "Přestat vynechávat %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop excluding %@"
+          }
+        }
+      }
+    },
+    "Přesunout starou verzi do Koše" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move the old version to the Trash"
+          }
+        }
+      }
+    },
+    "při příští kontrole" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "at the next check"
+          }
+        }
+      }
+    },
+    "Při uspání se zapíše poznámka, kde jsi skončil. Kód ani podklady neopustí Mac." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When a project goes to sleep, a note about where you left off is written. Neither code nor material leaves the Mac."
+          }
+        }
+      }
+    },
+    "Přidat" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add"
+          }
+        }
+      }
+    },
+    "Přidat GitHub Enterprise…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add GitHub Enterprise…"
+          }
+        }
+      }
+    },
+    "Přidat složku…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add Folder…"
+          }
+        }
+      }
+    },
+    "Přidat účet…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add Account…"
+          }
+        }
+      }
+    },
+    "Přihlášení jsi na GitHubu zamítl(a)." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You declined the sign-in on GitHub."
+          }
+        }
+      }
+    },
+    "Přihlášení ke GitHubu vypršelo nebo bylo odvoláno." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The GitHub sign-in expired or was revoked."
+          }
+        }
+      }
+    },
+    "Přihlášení se smaže z Klíčenky, projekty zůstanou, jak jsou. Povolení na GitHubu tím nezanikne, zrušíš ho na github.com/settings/applications." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The sign-in is removed from Keychain; projects stay as they are. The authorization on GitHub doesn't end with it — revoke it at github.com/settings/applications."
+          }
+        }
+      }
+    },
+    "Přihlásit" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign In"
+          }
+        }
+      }
+    },
+    "Přihlásit znovu…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign In Again…"
+          }
+        }
+      }
+    },
+    "Příkaz „dormant %@“ nestihl odpovědět do %lld s." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Příkaz „dormant %1$@“ nestihl odpovědět do %2$lld s."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The command “dormant %@” didn't respond within %lld s."
+          }
+        }
+      }
+    },
+    "Příkaz „dormant %@“ skončil s kódem %d." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Příkaz „dormant %1$@“ skončil s kódem %2$d."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The command “dormant %@” exited with code %d."
+          }
+        }
+      }
+    },
+    "Příkaz dormant není nainstalovaný" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The dormant command isn't installed"
+          }
+        }
+      }
+    },
+    "Příkaz dormant se nenašel." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The dormant command wasn't found."
+          }
+        }
+      }
+    },
+    "Připojeno jako %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connected as %@"
+          }
+        }
+      }
+    },
+    "Připojeno: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connected: %@"
+          }
+        }
+      }
+    },
+    "Připojit GitHub" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connect GitHub"
+          }
+        }
+      }
+    },
+    "Připojit GitHub Enterprise Server" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connect GitHub Enterprise Server"
+          }
+        }
+      }
+    },
+    "Připojit GitHub…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connect GitHub…"
+          }
+        }
+      }
+    },
+    "Připravuji plán…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preparing the plan…"
+          }
+        }
+      }
+    },
+    "Připravuji přihlášení…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preparing sign-in…"
+          }
+        }
+      }
+    },
+    "Přístup k repozitáři má jiný účet, nebo ho zatím nepřipojil." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Another account has access to the repository, or it hasn't been connected yet."
+          }
+        }
+      }
+    },
+    "Pro Mac s %@ paměti doporučujeme %@." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Pro Mac s %1$@ paměti doporučujeme %2$@."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For a Mac with %@ of memory we recommend %@."
+          }
+        }
+      }
+    },
+    "Probíhá automatická kontrola…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatic check in progress…"
+          }
+        }
+      }
+    },
+    "Probouzím %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waking %@"
+          }
+        }
+      }
+    },
+    "Probudit" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wake"
+          }
+        }
+      }
+    },
+    "Probudit %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wake %@"
+          }
+        }
+      }
+    },
+    "Probuzení se nepovedlo" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waking failed"
+          }
+        }
+      }
+    },
+    "Projde projekty jako denní automat, ale nic neuspí ani nesmaže." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Goes through projects like the daily scheduler, but puts nothing to sleep and deletes nothing."
+          }
+        }
+      }
+    },
+    "Projekt" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Project"
+          }
+        }
+      }
+    },
+    "Projekt se nikdy automaticky neuspí" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The project is never put to sleep automatically"
+          }
+        }
+      }
+    },
+    "Projekty" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Projects"
+          }
+        }
+      }
+    },
+    "Projekty se uspí bez shrnutí." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Projects go to sleep without a summary."
+          }
+        }
+      }
+    },
+    "Projekty, na kterých dlouho nepracuješ, zmizí z disku, ale jejich složka zůstane jako rezervace. Vrátíš je jedním kliknutím." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Projects you haven't worked on for a while disappear from your disk, but their folder stays as a placeholder. You bring them back with one click."
+          }
+        }
+      }
+    },
+    "push %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "push %@"
+          }
+        }
+      }
+    },
+    "Pushnout a uspat" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Push and Sleep"
+          }
+        }
+      }
+    },
+    "Pushnout a uspat…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Push and Sleep…"
+          }
+        }
+      }
+    },
+    "Pushnout nebo uložit do záložní větve umí až novější příkaz dormant, který je v aplikaci." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pushing or saving to a backup branch needs the newer dormant command bundled with the app."
+          }
+        }
+      }
+    },
+    "Pushnout, zálohovat a uspat" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Push, Back Up and Sleep"
+          }
+        }
+      }
+    },
+    "Pushnout, zálohovat a uspat…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Push, Back Up and Sleep…"
+          }
+        }
+      }
+    },
+    "Repo je na GitHubu: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The repository is on GitHub: %@"
+          }
+        }
+      }
+    },
+    "rozdělaná práce do nové větve %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "work in progress to a new branch %@"
+          }
+        }
+      }
+    },
+    "Rozdělanou práci uložím do nové větve dormant/zaloha-… a pošlu na GitHub spolu s nepushnutými commity. Tvoje větev i složka zůstanou, jak jsou, dokud projekt neusne." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I'll save your work in progress to a new dormant/zaloha-… branch and push it to GitHub together with the unpushed commits. Your branch and folder stay as they are until the project goes to sleep."
+          }
+        }
+      }
+    },
+    "Rozdělanou práci uložím do nové větve dormant/zaloha-… a pošlu na GitHub. Tvoje větev i složka zůstanou, jak jsou, dokud projekt neusne." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I'll save your work in progress to a new dormant/zaloha-… branch and push it to GitHub. Your branch and folder stay as they are until the project goes to sleep."
+          }
+        }
+      }
+    },
+    "Rozsah %lld–%lld" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Rozsah %1$lld–%2$lld"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Range %lld–%lld"
+          }
+        }
+      }
+    },
+    "Ruším ochranu…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Removing protection…"
+          }
+        }
+      }
+    },
+    "Server" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Server"
+          }
+        }
+      }
+    },
+    "Shrnutí „kde jsem skončil“ k tomuhle projektu není." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "There's no “where I left off” summary for this project."
+          }
+        }
+      }
+    },
+    "Shrnutí (AI)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Summary (AI)"
+          }
+        }
+      }
+    },
+    "Shrnutí %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Summary of %@"
+          }
+        }
+      }
+    },
+    "Shrnutí při uspání" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Summary when sleeping"
+          }
+        }
+      }
+    },
+    "Skrýt" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide"
+          }
+        }
+      }
+    },
+    "Složka" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Folder"
+          }
+        }
+      }
+    },
+    "Složka neexistuje" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The folder doesn't exist"
+          }
+        }
+      }
+    },
+    "Složka s projekty neexistuje." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The projects folder doesn't exist."
+          }
+        }
+      }
+    },
+    "Složky" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Folders"
+          }
+        }
+      }
+    },
+    "Složky s projekty" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Project folders"
+          }
+        }
+      }
+    },
+    "smažu hned" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "deleted right away"
+          }
+        }
+      }
+    },
+    "soubor .dormant-keep v projektu" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : ".dormant-keep file in the project"
+          }
+        }
+      }
+    },
+    "soukromé" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "private"
+          }
+        }
+      }
+    },
+    "Soukromé" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Private"
+          }
+        }
+      }
+    },
+    "Soukromé repo" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Private repository"
+          }
+        }
+      }
+    },
+    "spí" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "asleep"
+          }
+        }
+      }
+    },
+    "Spí" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Asleep"
+          }
+        }
+      }
+    },
+    "spí od %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "since %@"
+          }
+        }
+      }
+    },
+    "Spouštění po přihlášení tahle sestava neumí." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This build can't open at login."
+          }
+        }
+      }
+    },
+    "Spouštět po přihlášení" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open at login"
+          }
+        }
+      }
+    },
+    "Správce serveru musí zaregistrovat OAuth aplikaci Dormant se zapnutým Device Flow (Settings → Developer settings → OAuth Apps) a dát ti její Client ID. Client ID není tajné." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The server admin has to register a Dormant OAuth app with Device Flow enabled (Settings → Developer settings → OAuth Apps) and give you its Client ID. The Client ID isn't secret."
+          }
+        }
+      }
+    },
+    "Spravovat přístup Dormantu na GitHubu" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Manage Dormant's access on GitHub"
+          }
+        }
+      }
+    },
+    "Stáhnout" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Download"
+          }
+        }
+      }
+    },
+    "Stahuji" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloading"
+          }
+        }
+      }
+    },
+    "Stahuji z GitHubu…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloading from GitHub…"
+          }
+        }
+      }
+    },
+    "Stav Ollamy neznámý" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ollama status unknown"
+          }
+        }
+      }
+    },
+    "Stav se ještě nenačetl." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The status hasn't loaded yet."
+          }
+        }
+      }
+    },
+    "Stav se nepodařilo načíst" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't load the status"
+          }
+        }
+      }
+    },
+    "Stav se nepodařilo přečíst: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't read the status: %@"
+          }
+        }
+      }
+    },
+    "Systém hlásí stav, který Dormant nezná." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The system reports a state Dormant doesn't know."
+          }
+        }
+      }
+    },
+    "Systém notifikace nepovolil. Zapnout je můžeš v Nastavení systému → Oznámení, nebo je nech na Terminálu." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The system didn't allow notifications. You can turn them on in System Settings → Notifications, or leave them to Terminal."
+          }
+        }
+      }
+    },
+    "Systém notifikace nepovolil. Zapnout je můžeš v Nastavení systému → Oznámení." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The system didn't allow notifications. You can turn them on in System Settings → Notifications."
+          }
+        }
+      }
+    },
+    "tagy: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "tags: %@"
+          }
+        }
+      }
+    },
+    "Tenhle Mac má %@ paměti. Model se načte až při uspání a zabere část paměti; dokud shrnutí běží, ostatní aplikace mohou zpomalit. Když se shrnutí nestihne do 5 minut, projekt se uspí bez něj." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This Mac has %@ of memory. The model is loaded only when a project goes to sleep and takes part of the memory; while the summary runs, other apps may slow down. If the summary isn't ready within 5 minutes, the project goes to sleep without it."
+          }
+        }
+      }
+    },
+    "token v Klíčence nejde přečíst, přihlas se znovu" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "can't read the token in Keychain, sign in again"
+          }
+        }
+      }
+    },
+    "Tuhle hodnotu do nastavení zapsat nejde: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This value can't be written to the settings: %@"
+          }
+        }
+      }
+    },
+    "Tuhle ochranu z aplikace zrušit nejde — smaž v projektu soubor .dormant-keep." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This protection can't be removed from the app — delete the .dormant-keep file in the project."
+          }
+        }
+      }
+    },
+    "Tuhle ochranu z aplikace zrušit nejde — uprav PROTECT v ~/.dormant/config." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This protection can't be removed from the app — edit PROTECT in ~/.dormant/config."
+          }
+        }
+      }
+    },
+    "Tvoje repozitáře jsou dostupné i bez přihlášení. Účet připojit můžeš, ale nemusíš." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your repositories are reachable without signing in. You can connect an account, but you don't have to."
+          }
+        }
+      }
+    },
+    "Tvoje větev zůstane, jak je. Po probuzení ti Dormant řekne, kde práce je." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your branch stays as it is. After waking, Dormant tells you where the work is."
+          }
+        }
+      }
+    },
+    "Účet %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Account %@"
+          }
+        }
+      }
+    },
+    "Účet %@ vyžaduje nové přihlášení" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Account %@ needs to sign in again"
+          }
+        }
+      }
+    },
+    "Účet %@ vyžaduje nové přihlášení. Do té doby se jeho projekty neuspí." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Account %@ needs to sign in again. Until then its projects won't be put to sleep."
+          }
+        }
+      }
+    },
+    "Účty GitHubu…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub Accounts…"
+          }
+        }
+      }
+    },
+    "Ukázat" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show"
+          }
+        }
+      }
+    },
+    "Ukázat ve Finderu" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show in Finder"
+          }
+        }
+      }
+    },
+    "Ukládám nastavení…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saving settings…"
+          }
+        }
+      }
+    },
+    "Ukládám přihlášení do Klíčenky…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saving the sign-in to Keychain…"
+          }
+        }
+      }
+    },
+    "Ukončit" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quit"
+          }
+        }
+      }
+    },
+    "Ukončit Dormant" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quit Dormant"
+          }
+        }
+      }
+    },
+    "Uložit do záložní větve a uspat…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save to a Backup Branch and Sleep…"
+          }
+        }
+      }
+    },
+    "Upozornění: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Warning: %@"
+          }
+        }
+      }
+    },
+    "Upozorní tě, než automat něco uspí. Posílat je může příkaz dormant (jak to je teď), nebo je převezme tahle aplikace — pak mají tlačítka Nechat a Ukázat. Dvakrát je dostávat nebudeš." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "They let you know before the scheduler puts something to sleep. The dormant command can send them (as it does now), or this app can take over — then they have Keep and Show buttons. You won't get them twice."
+          }
+        }
+      }
+    },
+    "Upozornit předem" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notify in advance"
+          }
+        }
+      }
+    },
+    "Uspání se nepovedlo" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sleep failed"
+          }
+        }
+      }
+    },
+    "Uspáno: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Slept: %@"
+          }
+        }
+      }
+    },
+    "Uspat" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sleep"
+          }
+        }
+      }
+    },
+    "Uspat %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Put %@ to Sleep"
+          }
+        }
+      }
+    },
+    "Uspat %@?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Put %@ to sleep?"
+          }
+        }
+      }
+    },
+    "Uspat po nečinnosti" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sleep after inactivity"
+          }
+        }
+      }
+    },
+    "Uspat teď" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sleep Now"
+          }
+        }
+      }
+    },
+    "Uspat…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sleep…"
+          }
+        }
+      }
+    },
+    "Uspávám %@…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Putting %@ to sleep…"
+          }
+        }
+      }
+    },
+    "Uspávám…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Putting to sleep…"
+          }
+        }
+      }
+    },
+    "uspím za %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "sleeps in %@"
+          }
+        }
+      }
+    },
+    "uvolněno %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ freed"
+          }
+        }
+      }
+    },
+    "V %@ nejsou žádné git repozitáře." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "There are no git repositories in %@."
+          }
+        }
+      }
+    },
+    "V aplikaci chybí nástroj dormant-credential. Stáhni Dormant znovu." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The dormant-credential tool is missing from the app. Download Dormant again."
+          }
+        }
+      }
+    },
+    "V Aplikacích je ještě stará verze Spánek. Dormant ji nahradil." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The old Spánek version is still in Applications. Dormant has replaced it."
+          }
+        }
+      }
+    },
+    "v karanténě do %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "in quarantine until %@"
+          }
+        }
+      }
+    },
+    "V okně" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In a window"
+          }
+        }
+      }
+    },
+    "v pořádku" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OK"
+          }
+        }
+      }
+    },
+    "V Terminálu" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In Terminal"
+          }
+        }
+      }
+    },
+    "V trezoru: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In the vault: %@"
+          }
+        }
+      }
+    },
+    "Ve Finderu" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In Finder"
+          }
+        }
+      }
+    },
+    "Veřejné repo uvidí kdokoli" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anyone can see a public repository"
+          }
+        }
+      }
+    },
+    "Verze %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Version %@"
+          }
+        }
+      }
+    },
+    "Verze %@ (%@)" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Verze %1$@ (%2$@)"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Version %@ (%@)"
+          }
+        }
+      }
+    },
+    "větev %@: %@" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "větev %1$@: %2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "branch %@: %@"
+          }
+        }
+      }
+    },
+    "Vítej" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Welcome"
+          }
+        }
+      }
+    },
+    "Vlastník" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Owner"
+          }
+        }
+      }
+    },
+    "Vráceno z trezoru: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restored from the vault: %@"
+          }
+        }
+      }
+    },
+    "Vracím z karantény…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restoring from quarantine…"
+          }
+        }
+      }
+    },
+    "Všech %lld v okně…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All %lld in a window…"
+          }
+        }
+      }
+    },
+    "Všechny repozitáře už máš na disku." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You already have all repositories on your disk."
+          }
+        }
+      }
+    },
+    "Vybrat" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose"
+          }
+        }
+      }
+    },
+    "Vybrat složku…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose Folder…"
+          }
+        }
+      }
+    },
+    "Vynechat složky" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Excluded folders"
+          }
+        }
+      }
+    },
+    "Vypnout" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn Off"
+          }
+        }
+      }
+    },
+    "Vypnuté — při uspání se poznámka nikam nezapisuje." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Off — no note is written when a project goes to sleep."
+          }
+        }
+      }
+    },
+    "Vytvořit repo na GitHubu" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Create Repository on GitHub"
+          }
+        }
+      }
+    },
+    "vyžaduje nové přihlášení" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "needs to sign in again"
+          }
+        }
+      }
+    },
+    "Vyzkoušet" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Try It"
+          }
+        }
+      }
+    },
+    "Vyzkoušet shrnutí" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Try a summary"
+          }
+        }
+      }
+    },
+    "Vznikne soukromé repo %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A private repository %@ will be created"
+          }
+        }
+      }
+    },
+    "Vznikne veřejné repo %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A public repository %@ will be created"
+          }
+        }
+      }
+    },
+    "Zadej adresu serveru, třeba github.firma.cz (bez cesty). Pro github.com použij Přidat účet." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter the server address, e.g. github.example.com (no path). For github.com use Add Account."
+          }
+        }
+      }
+    },
+    "Zadej na GitHubu tento kód:" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter this code on GitHub:"
+          }
+        }
+      }
+    },
+    "Žádný bdělý projekt, na kterém to zkusit." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No awake project to try it on."
+          }
+        }
+      }
+    },
+    "Žádný projekt není chráněný." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No project is protected."
+          }
+        }
+      }
+    },
+    "Žádný projekt neobsahuje „%@“." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No project contains “%@”."
+          }
+        }
+      }
+    },
+    "Žádný účet není připojený." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No account is connected."
+          }
+        }
+      }
+    },
+    "Zakládám repo na GitHubu…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Creating the repository on GitHub…"
+          }
+        }
+      }
+    },
+    "Zálohovat a uspat" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back Up and Sleep"
+          }
+        }
+      }
+    },
+    "Závislosti obnovíš:" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restore dependencies:"
+          }
+        }
+      }
+    },
+    "Zavřít" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close"
+          }
+        }
+      }
+    },
+    "ze seznamu chráněných" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "from the protected list"
+          }
+        }
+      }
+    },
+    "Zjišťuji, co by se stalo…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finding out what would happen…"
+          }
+        }
+      }
+    },
+    "Zjišťuji…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Checking…"
+          }
+        }
+      }
+    },
+    "Zkontrolovat aktualizace…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check for Updates…"
+          }
+        }
+      }
+    },
+    "Zkontrolovat teď" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check Now"
+          }
+        }
+      }
+    },
+    "Zkopírovat a otevřít GitHub" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy and Open GitHub"
+          }
+        }
+      }
+    },
+    "Zkopírovat cestu" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy Path"
+          }
+        }
+      }
+    },
+    "Zkopírovat název" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy Name"
+          }
+        }
+      }
+    },
+    "Zkopírovat příkaz" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy Command"
+          }
+        }
+      }
+    },
+    "Zkopíruje příkaz, který instalaci udělá v Terminálu" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copies a command that does the installation in Terminal"
+          }
+        }
+      }
+    },
+    "Zkusit znovu" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Try Again"
+          }
+        }
+      }
+    },
+    "Zobrazit" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show"
+          }
+        }
+      }
+    },
+    "Zobrazit shrnutí" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Summary"
+          }
+        }
+      }
+    },
+    "Zrušit" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancel"
+          }
+        }
+      }
+    },
+    "Zrušit ochranu" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove Protection"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

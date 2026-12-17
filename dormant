@@ -1,0 +1,2447 @@
+#!/bin/bash
+# dormant — uspávání a probouzení git projektů, které jsou na GitHubu.
+#
+# Uspaný projekt: z disku zmizí, ale jeho složka zůstane jako „rezervace“
+# s cedulkou (DORMANT.md, .dormant, Probudit.command). Lokální soubory, které
+# na GitHubu nejsou (.env, klíče, local.properties…), jdou do trezoru
+# ~/.dormant/trezor a při probuzení se vrátí zpět.
+#
+# Funguje s bash 3.2 (macOS) i novějším. Návod: dormant napoveda
+
+set -u
+
+DORMANT_VERSION="1.6.0"
+DORMANT_BIN="$(cd "$(dirname "$0")" && pwd -P)/$(basename "$0")"
+# Příkaz zavolaný přes starý symlink `spanek` se do cedulek zapisuje novým jménem.
+[ "$(basename "$DORMANT_BIN")" = spanek ] && [ -x "$(dirname "$DORMANT_BIN")/dormant" ] \
+  && DORMANT_BIN="$(dirname "$DORMANT_BIN")/dormant"
+
+# ---------- převod z verze 1.1 (nástroj se jmenoval spanek) ----------
+# Datová složka ~/.spanek → ~/.dormant. Musí proběhnout dřív, než se načte config.
+# Je idempotentní; když se přeruší, dokončí ji další spuštění podle značky ~/.dormant/.prevod.
+# Cedulky ve spících složkách převádí prevod_projektu (potřebuje ROOTS z configu).
+STARA_SLOZKA="$HOME/.spanek"
+NOVA_SLOZKA="$HOME/.dormant"
+PREVOD_ZAMEK="$HOME/.dormant-prevod.zamek"
+
+# Nahradí v souboru začátky cest $2 → $3 (další páry smí následovat). Sedí jen celá část
+# cesty: „~/.spanek/x“ ano, „~/.spanek-jine“ ne. Zapisuje atomicky a jen když se něco změnilo.
+prepis_cesty() {
+  local f=$1 tmp="$1.prevod"; shift
+  [ -f "$f" ] || return 0
+  cp -p "$f" "$tmp" || return 1
+  while [ $# -ge 2 ]; do
+    LC_ALL=C ODKUD="$1" KAM="$2" awk '
+      BEGIN { o = ENVIRON["ODKUD"]; k = ENVIRON["KAM"]; n = length(o) }
+      { zbytek = $0; ven = ""
+        while ((i = index(zbytek, o)) > 0) {
+          za = substr(zbytek, i + n, 1)
+          pred = (i > 1) ? substr(zbytek, i - 1, 1) : ""
+          if (za ~ /[A-Za-z0-9._-]/ || pred ~ /[A-Za-z0-9._\/-]/) ven = ven substr(zbytek, 1, i + n - 1)
+          else ven = ven substr(zbytek, 1, i - 1) k
+          zbytek = substr(zbytek, i + n)
+        }
+        print ven zbytek }' "$tmp" > "$tmp.2" && cat "$tmp.2" > "$tmp" || { rm -f "$tmp" "$tmp.2"; return 1; }
+    rm -f "$tmp.2"
+    shift 2
+  done
+  if cmp -s "$f" "$tmp"; then rm -f "$tmp"
+  elif [ -L "$f" ]; then cat "$tmp" > "$f"; rm -f "$tmp"
+  else mv "$tmp" "$f"; fi
+}
+
+# Přepíše v souboru všechny podoby cesty do staré datové složky.
+prepis_slozku() {
+  prepis_cesty "$1" "$STARA_SLOZKA" "$NOVA_SLOZKA" "$(cd "$HOME" && pwd -P)/.spanek" "$NOVA_SLOZKA" \
+    '$HOME/.spanek' '$HOME/.dormant' '${HOME}/.spanek' '${HOME}/.dormant' '~/.spanek' '~/.dormant'
+}
+
+# Metadata v datové složce (jde spustit kdykoli znovu).
+prevod_metadat() {
+  local m n rc=0
+  for m in "$NOVA_SLOZKA"/trezor/*/spanek.info; do
+    [ -f "$m" ] || continue
+    n="$(dirname "$m")/dormant.info"
+    prepis_slozku "$m" && mv "$m" "$n" || rc=1
+  done
+  for m in "$NOVA_SLOZKA"/trezor/*/dormant.info "$NOVA_SLOZKA"/karantena/*.meta "$NOVA_SLOZKA/registr.tsv" "$NOVA_SLOZKA/kandidati.tsv" \
+           "$NOVA_SLOZKA/config" "$NOVA_SLOZKA/vydej.conf"; do
+    prepis_slozku "$m" || rc=1
+  done
+  return $rc
+}
+
+prevod_obsidianu() {
+  local v="$HOME/Vault" c="$NOVA_SLOZKA/config" nfd s
+  if [ -d "$v/Spánek" ] && [ ! -e "$v/Dormant" ]; then mv "$v/Spánek" "$v/Dormant" || return 1; fi
+  [ -d "$v/Spánek" ] && return 0
+  [ -d "$v/Dormant" ] || return 0
+  # macOS umí „á“ zapsat i jako a + čárka (výběr složky v aplikaci) — obojí je táž složka
+  nfd=$(printf 'Spa\314\201nek')
+  for s in "Spánek" "$nfd"; do
+    prepis_cesty "$c" "$v/$s" "$v/Dormant" '$HOME/Vault/'"$s" '$HOME/Vault/Dormant' \
+      '${HOME}/Vault/'"$s" '${HOME}/Vault/Dormant' '~/Vault/'"$s" '~/Vault/Dormant' || return 1
+  done
+}
+
+# Je v ~/.spanek ještě nepřevedená složka (ne náš symlink na ~/.dormant)?
+zbyva_stara() { [ -d "$STARA_SLOZKA" ] && ! [ "$STARA_SLOZKA" -ef "$NOVA_SLOZKA" ]; }
+
+# Je ještě nainstalovaná verze 1.1 (její plánovač nebo skutečný příkaz spanek)? Jen pro ni
+# drží symlink ~/.spanek: jinak by si starý automat založil novou, prázdnou ~/.spanek.
+stara_instalace() {
+  [ -f "$HOME/Library/LaunchAgents/eu.nexusstack.spanek.plist" ] \
+    || { [ -f "$HOME/.local/bin/spanek" ] && [ ! -L "$HOME/.local/bin/spanek" ]; }
+}
+
+# Od verze 1.5 starý název nezůstává (docs/RENAME-SPEC.md): symlink ~/.spanek zmizí, jakmile
+# ho verze 1.1 nepotřebuje, odkaz ~/.local/bin/spanek → dormant z verzí 1.2–1.4 vždy.
+# Maže se jen náš symlink, nikdy skutečná složka nebo cizí soubor.
+uklid_stary_nazev() {
+  if [ -L "$STARA_SLOZKA" ] && [ "$STARA_SLOZKA" -ef "$NOVA_SLOZKA" ] && ! stara_instalace; then
+    rm -f "$STARA_SLOZKA"
+  fi
+  local bin="$HOME/.local/bin/spanek"
+  [ -L "$bin" ] && [ "$(readlink "$bin")" = dormant ] && rm -f "$bin"
+  return 0
+}
+
+# 0 = hotovo nebo není co dělat, 1 = teď to nejde (pracuje se dál se starou složkou)
+prevod_slozky() {
+  if zbyva_stara; then
+    rmdir "$NOVA_SLOZKA" 2>/dev/null   # prázdná nová složka převodu nebrání
+    if [ -e "$NOVA_SLOZKA" ] && [ ! -e "$NOVA_SLOZKA/.prevod" ]; then
+      echo "⚠️  existuje ~/.spanek i ~/.dormant — používám ~/.dormant, starou složku nechávám být · both ~/.spanek and ~/.dormant exist — using ~/.dormant, leaving the old folder alone" >&2
+      return 0
+    fi
+  elif [ ! -e "$NOVA_SLOZKA/.prevod" ]; then
+    return 0
+  fi
+
+  # aplikace spouští víc příkazů naráz, převádět smí jen jeden
+  local i=0 pid
+  while ! mkdir "$PREVOD_ZAMEK" 2>/dev/null; do
+    pid=$(cat "$PREVOD_ZAMEK/pid" 2>/dev/null)
+    if [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null \
+      || [ -n "$(find "$PREVOD_ZAMEK" -maxdepth 0 -mmin +10 2>/dev/null)" ]; then
+      rm -rf "$PREVOD_ZAMEK"; continue
+    fi
+    i=$((i + 1))
+    if [ "$i" -gt 100 ]; then
+      [ -n "$pid" ] && return 1
+      rm -rf "$PREVOD_ZAMEK"; i=0; continue
+    fi
+    sleep 0.1
+  done
+  echo $$ > "$PREVOD_ZAMEK/pid"
+
+  local rc=0
+  if zbyva_stara && [ ! -e "$NOVA_SLOZKA" ]; then
+    # běžícímu automatu verze 1.1 složku pod rukama nepřesouvat (zámek starší než 6 h je mrtvý)
+    if [ -d "$STARA_SLOZKA/.zamek" ]; then
+      if [ -n "$(find "$STARA_SLOZKA/.zamek" -maxdepth 0 -mmin -360 2>/dev/null)" ]; then rc=1
+      else rmdir "$STARA_SLOZKA/.zamek" 2>/dev/null; fi
+    fi
+    if [ "$rc" = 0 ]; then
+      : > "$STARA_SLOZKA/.prevod" && mv "$STARA_SLOZKA" "$NOVA_SLOZKA" || rc=1
+    fi
+  fi
+  if [ "$rc" = 0 ] && [ -e "$NOVA_SLOZKA/.prevod" ]; then
+    if stara_instalace && [ ! -e "$STARA_SLOZKA" ] && [ ! -L "$STARA_SLOZKA" ]; then
+      ln -s "$NOVA_SLOZKA" "$STARA_SLOZKA"
+    fi
+    prevod_metadat && prevod_obsidianu || rc=1
+    # značku i zámek uklidí až dokonci_prevod, po převodu spících složek
+    [ "$rc" = 0 ] && { PREVOD_PROJEKTU=1; return 0; }
+  fi
+  rm -rf "$PREVOD_ZAMEK"
+  return $rc
+}
+
+PREVOD_PROJEKTU=0
+if [ -n "${DORMANT_HOME:-}" ]; then :
+elif [ -n "${SPANEK_HOME:-}" ] && [ "${SPANEK_HOME%/}" != "$STARA_SLOZKA" ]; then
+  DORMANT_HOME=$SPANEK_HOME       # vlastní umístění z verze 1.1 se nepřesouvá
+else
+  case "${1:-napoveda}" in
+    verze|--version|napoveda|help|-h|--help) ;;
+    *) if prevod_slozky; then uklid_stary_nazev
+       else echo "⚠️  převod ~/.spanek na ~/.dormant teď nejde dokončit, zkusím to příště · moving ~/.spanek to ~/.dormant can't be finished now, will try next time" >&2
+       fi;;
+  esac
+  DORMANT_HOME=$NOVA_SLOZKA
+  [ ! -d "$NOVA_SLOZKA" ] && [ -d "$STARA_SLOZKA" ] && DORMANT_HOME=$STARA_SLOZKA
+fi
+
+# ---------- výchozí nastavení (přepiš v ~/.dormant/config) ----------
+ROOTS="$HOME/Projects"              # kde hledat projekty (mezerou oddělené)
+EXCLUDE="_archive"                  # složky v ROOTS, které se přeskakují
+SCAN_DEPTH=2                        # jak hluboko pod ROOTS hledat repozitáře
+STALE_DAYS=30                       # po kolika dnech nečinnosti uspat
+WARN_DAYS=3                         # kolik dní předem upozornit
+QUARANTINE_DAYS=7                   # jak dlouho držet uspaný projekt v karanténě
+VAULT_KEEP_DAYS=180                 # jak dlouho držet zálohu po probuzení
+PRECIOUS_MAX_MB=200                 # víc lokálních souborů mimo git = neuspávat
+AUTO_APPLY=1                        # 1 = plánovač opravdu uspává, 0 = jen hlásí
+NOTIFY=1                            # macOS notifikace
+PROTECT=""                          # cesty/glob vzory, které se nikdy neuspí
+# Složky, které jde kdykoli znovu vytvořit (build, závislosti). Mažou se hned.
+REGENERABLE="node_modules build .gradle .dart_tool Pods DerivedData .venv venv __pycache__ .pytest_cache .mypy_cache .ruff_cache .tox dist .next .nuxt .svelte-kit .turbo .parcel-cache .expo target coverage .angular .build .swiftpm .cxx .externalNativeBuild"
+REGENERABLE_EXTRA=""
+# Soubory, které hlídáme zvlášť (klíče, tajemství) a hlásíme, že jsou v trezoru.
+KEY_PATTERNS="*.jks *.keystore *.p12 *.p8 *.pem *.key *.mobileprovision key.properties keystore.properties .env .env.* *.env google-services.json GoogleService-Info.plist local.properties credentials.json service-account*.json"
+
+# AI shrnutí „kde jsem skončil“ přes lokální Ollamu (kód neopustí Mac)
+AI_SUMMARY=1                        # 1 = při uspání napsat shrnutí, 0 = vypnuto
+OLLAMA_URL="http://localhost:11434"
+OLLAMA_MODEL=""                     # prázdné = první nainstalovaný model
+AI_TIMEOUT=300                      # sekund na odpověď modelu (i s načtením modelu do paměti)
+AI_MAX_TOKENS=400                   # nejdelší shrnutí (tokeny); bez limitu malé modely píšou dokola
+OBSIDIAN_DIR=""                     # složka pro poznámky; prázdné = ~/Vault/Dormant, pokud ~/Vault existuje
+[ -d "$HOME/Vault" ] && OBSIDIAN_DIR="$HOME/Vault/Dormant"
+UI_LANGUAGE="auto"                  # jazyk hlášek: auto (podle macOS), cs, en
+
+[ -f "$DORMANT_HOME/config" ] && . "$DORMANT_HOME/config"
+
+# ---------- jazyk hlášek (docs/EN-SPEC.md) ----------
+# Pořadí: DORMANT_LANG (aplikace ho předává vždy) → UI_LANGUAGE z configu →
+# první preferovaný jazyk macOS. LANG terminálu se záměrně nepoužívá: na Macu
+# bývá en_US i u českých uživatelů.
+# Stejně jako macOS u aplikací: první jazyk ze seznamu, který Dormant umí.
+jazyk_systemu() {
+  local j
+  for j in $(defaults read -g AppleLanguages 2>/dev/null \
+             | sed -n 's/^[[:space:]]*"\{0,1\}\([A-Za-z][A-Za-z-]*\).*/\1/p'); do
+    case "$j" in
+      cs|cs-*) echo cs; return ;;
+      en|en-*) echo en; return ;;
+    esac
+  done
+  echo en
+}
+volba_jazyka() { case "$UI_LANGUAGE" in cs|en) echo "$UI_LANGUAGE" ;; *) echo auto ;; esac; }
+JAZYK=""; NEPLATNY_JAZYK=""
+for _j in "${DORMANT_LANG:-}" "$UI_LANGUAGE"; do
+  case "$_j" in
+    cs|en) JAZYK=$_j; break ;;
+    ""|auto) ;;
+    *) [ -n "$NEPLATNY_JAZYK" ] || NEPLATNY_JAZYK=$_j ;;
+  esac
+done
+[ -n "$JAZYK" ] || JAZYK=$(jazyk_systemu)
+unset _j
+
+# Hláška v jazyce uživatele: t "česky" "English". Obě varianty vždy vedle sebe.
+t() { if [ "$JAZYK" = en ]; then printf '%s' "$2"; else printf '%s' "$1"; fi; }
+
+TREZOR="$DORMANT_HOME/trezor"
+KARANTENA="$DORMANT_HOME/karantena"
+REGISTR="$DORMANT_HOME/registr.tsv"
+KANDIDATI="$DORMANT_HOME/kandidati.tsv"
+CHRANENE="$DORMANT_HOME/chranene.txt"
+LOGFILE="$DORMANT_HOME/dormant.log"
+PLACEHOLDERS=".dormant DORMANT.md Probudit.command .DS_Store .dormant.nove .spanek SPANEK.md"
+# Cedulka pro AI agenty: patří k cedulce, jen když má naši značku na prvním řádku,
+# jinak je to soubor uživatele a probuzení ho nesmaže.
+AGENT_CEDULKY="AGENTS.md CLAUDE.md"
+AGENT_ZNACKA="<!-- dormant: placeholder -->"
+PROTECTED_BY=""                     # čím je projekt chráněný (keep/list/pattern)
+ODESLAT=(); TIPY=(); ZALOHA_VETEV=""; ZALOHA_STROM=""; ZALOHA_COMMIT=""; BLOKACE_JSON=""; BLOKACE_KODY=""
+
+export GIT_TERMINAL_PROMPT=0
+export GIT_OPTIONAL_LOCKS=0
+[ -z "${GIT_SSH_COMMAND:-}" ] && export GIT_SSH_COMMAND="ssh -o BatchMode=yes -o ConnectTimeout=20"
+
+# ---------- pomocné funkce ----------
+say()  { printf '%s\n' "$*"; }
+warn() { printf '⚠️  %s\n' "$*" >&2; }
+die()  { printf '❌ %s\n' "$*" >&2; exit 1; }
+now()  { date +%s; }
+[ -z "$NEPLATNY_JAZYK" ] || warn "$(t "neznámý jazyk „${NEPLATNY_JAZYK}“, platí cs, en nebo auto" "unknown language “${NEPLATNY_JAZYK}”, use cs, en or auto")"
+log()  { mkdir -p "$DORMANT_HOME"; printf '%s %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*" >> "$LOGFILE"; }
+
+if stat -c %Y / >/dev/null 2>&1; then STAT_M="stat -c %Y"; else STAT_M="stat -f %m"; fi
+mtime() { $STAT_M "$1" 2>/dev/null || echo 0; }
+
+fmt_date() {
+  local f='+%-d. %-m. %Y %H:%M'
+  [ "$JAZYK" = en ] && f='+%b %-d, %Y %H:%M'
+  LC_ALL=C date -d "@$1" "$f" 2>/dev/null || LC_ALL=C date -r "$1" "$f" 2>/dev/null || echo "$1"
+}
+
+hsize() { # KB -> čitelně
+  awk -v k="${1:-0}" 'BEGIN{ if(k>=1048576) printf "%.1f GB",k/1048576; else if(k>=1024) printf "%.0f MB",k/1024; else printf "%d KB",k }'
+}
+
+du_kb() { [ -e "$1" ] && du -sk "$1" 2>/dev/null | awk '{print $1}' || echo 0; }
+
+dny() { # sklonění
+  if [ "$JAZYK" = en ]; then
+    case "$1" in 1) echo "1 day";; *) echo "$1 days";; esac
+  else
+    case "$1" in 1) echo "1 den";; 2|3|4) echo "$1 dny";; *) echo "$1 dní";; esac
+  fi
+}
+
+meta_get() { # soubor klíč
+  awk -v k="$2" 'index($0, k"=")==1 { print substr($0, length(k)+2); exit }' "$1" 2>/dev/null
+}
+
+# Cedulka spícího projektu (nová .dormant, nebo .spanek z verze 1.1); 1 = projekt nespí.
+cedulka() {
+  if [ -f "$1/.dormant" ]; then printf '%s\n' "$1/.dormant"
+  elif [ -f "$1/.spanek" ]; then printf '%s\n' "$1/.spanek"
+  else return 1; fi
+}
+spi() { [ -f "$1/.dormant" ] || [ -f "$1/.spanek" ]; }
+
+meta_cesta() { # jako meta_get, ale cestu do ~/.spanek přeloží na dnešní datovou složku
+  local v; v=$(meta_get "$1" "$2")
+  case "$v" in
+    "$STARA_SLOZKA"/*)
+      [ -e "$DORMANT_HOME/${v#"$STARA_SLOZKA"/}" ] && v="$DORMANT_HOME/${v#"$STARA_SLOZKA"/}";;
+  esac
+  printf '%s\n' "$v"
+}
+
+abspath() { (cd "$1" 2>/dev/null && pwd -P); }
+
+notify() {
+  [ "$NOTIFY" = "1" ] || return 0
+  command -v osascript >/dev/null 2>&1 || return 0
+  local msg=${1//\"/\'}
+  osascript -e "display notification \"$msg\" with title \"Dormant\"" >/dev/null 2>&1 || true
+}
+
+is_regen_name() {
+  case " $REGENERABLE $REGENERABLE_EXTRA ${REPO_REGEN:-} " in *" $1 "*) return 0;; esac
+  return 1
+}
+
+is_regen_path() { # relativní cesta; regenerovatelná, pokud kterákoli její část je v seznamu
+  local p=${1%/} part
+  local IFS=/
+  for part in $p; do is_regen_name "$part" && return 0; done
+  return 1
+}
+
+matches_key() {
+  local base pat
+  base=$(basename "$1")
+  set -f
+  for pat in $KEY_PATTERNS; do
+    case "$base" in $pat) set +f; return 0;; esac
+  done
+  set +f
+  return 1
+}
+
+is_protected() { # $1 = absolutní cesta; nastaví PROTECTED_BY na keep/list/pattern
+  PROTECTED_BY=""
+  { [ -f "$1/.dormant-keep" ] || [ -f "$1/.spanek-keep" ]; } && { PROTECTED_BY=keep; return 0; }
+  [ -f "$CHRANENE" ] && grep -Fxq "$1" "$CHRANENE" && { PROTECTED_BY=list; return 0; }
+  local pat
+  set -f
+  for pat in $PROTECT; do
+    case "$1" in $pat) set +f; PROTECTED_BY=pattern; return 0;; esac
+  done
+  set +f
+  return 1
+}
+
+# Najde projekt podle cesty nebo podle názvu složky v ROOTS.
+resolve_project() {
+  local a=$1 r
+  if [ -d "$a" ]; then abspath "$a"; return 0; fi
+  for r in $ROOTS; do
+    [ -d "$r/$a" ] && { abspath "$r/$a"; return 0; }
+  done
+  return 1
+}
+
+scan_dir() {
+  local dir=$1 depth=$2 c b
+  for c in "$dir"/*/; do
+    c=${c%/}
+    [ -d "$c" ] || continue
+    b=$(basename "$c")
+    case " $EXCLUDE " in *" $b "*) continue;; esac
+    if [ -e "$c/.git" ] || spi "$c"; then
+      printf '%s\n' "$c"
+    elif [ "$depth" -gt 1 ]; then
+      scan_dir "$c" $((depth - 1))
+    fi
+  done
+}
+
+all_projects() {
+  local r
+  for r in $ROOTS; do
+    [ -d "$r" ] && scan_dir "$(abspath "$r")" "$SCAN_DEPTH"
+  done
+}
+
+load_repo_regen() { # per-projekt doplňky: soubor .dormant-regen (jeden název na řádek)
+  local f
+  REPO_REGEN=""
+  for f in "$1/.dormant-regen" "$1/.spanek-regen"; do   # druhý je název z verze 1.1
+    [ -f "$f" ] && REPO_REGEN="$REPO_REGEN $(grep -v '^#' "$f" | tr '\n' ' ')"
+  done
+  return 0
+}
+
+# Poslední aktivita = nejnovější z: commit, reflog (checkout/pull/commit), změna souboru.
+last_activity() {
+  local d=$1 t=0 c f
+  load_repo_regen "$d"
+  c=$(git -C "$d" for-each-ref --sort=-committerdate --count=1 --format='%(committerdate:raw)' refs/heads 2>/dev/null | cut -d' ' -f1)
+  [ -n "$c" ] && [ "$c" -gt "$t" ] && t=$c
+  if [ -f "$d/.git/logs/HEAD" ]; then
+    c=$(mtime "$d/.git/logs/HEAD"); [ "$c" -gt "$t" ] && t=$c
+  fi
+  local args=( "$d" "(" -name .git )
+  local n
+  for n in $REGENERABLE $REGENERABLE_EXTRA $REPO_REGEN; do args+=( -o -name "$n" ); done
+  args+=( ")" -prune -o -type f -exec $STAT_M {} + )
+  f=$(find "${args[@]}" 2>/dev/null | sort -n | tail -1)
+  [ -n "$f" ] && [ "$f" -gt "$t" ] && t=$f
+  echo "$t"
+}
+
+# ---------- GitHub účty (docs/GITHUB-SPEC.md, kapitola 4) ----------
+# Účty spravuje aplikace, tady se jen čtou. Token je v Klíčence a nesmí se objevit
+# v argumentech procesů, v logu, ve výpisech ani v souborech.
+#   ucty.tsv        hostitel<TAB>login<TAB>stav<TAB>automat   (stav ok/login_required, automat 1/0)
+#   prirazeni.tsv   cesta<TAB>hostitel/login<TAB>rucne|auto
+#   organizace.tsv  hostitel/login<TAB>organizace             (mezipaměť z „dormant ucty“)
+UCTY="$DORMANT_HOME/ucty.tsv"
+PRIRAZENI="$DORMANT_HOME/prirazeni.tsv"
+ORGANIZACE="$DORMANT_HOME/organizace.tsv"
+VZD=()                              # přepínače gitu pro příkazy, které mluví se vzdáleným repem
+PRISTUP_UCET=""; PRISTUP_CHYBA=""; PRISTUP_KOD=""; PRISTUP_DATA=""
+OMEZENI_KOD=""; OMEZENI_UCET=""; OMEZENI_SSO=""
+
+je_test() { [ "${DORMANT_TEST:-}" = 1 ]; }
+male() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
+
+# Účty na hostiteli jako hostitel/login; $2=vse vypíše i ty, které čekají na přihlášení.
+# Při běhu z automatu vynechá účty, které pro něj uživatel vypnul.
+ucty_na() {
+  [ -f "$UCTY" ] || return 0
+  awk -F'\t' -v h="$1" -v vse="${2:-}" -v auto="${DORMANT_AUTOMAT:-}" '
+    tolower($1) == h && $2 != "" && (vse != "" || $3 != "login_required") && !(auto == 1 && $4 == "0") { print h "/" $2 }' "$UCTY"
+}
+
+token_uctu() { # $1 = hostitel/login → token na stdout
+  local n
+  if je_test; then
+    [ -f "${DORMANT_TEST_TOKEN_FILE:-}" ] && awk -F'\t' -v u="$1" '$1 == u { print $2; n = 1; exit } END { exit !n }' "$DORMANT_TEST_TOKEN_FILE"
+    return
+  fi
+  for n in "$(dirname "$DORMANT_BIN")/dormant-credential" "$(dirname "$DORMANT_BIN")/../MacOS/dormant-credential" \
+           /Applications/Dormant.app/Contents/MacOS/dormant-credential "$HOME/Applications/Dormant.app/Contents/MacOS/dormant-credential"; do
+    [ -x "$n" ] && { "$n" cti "$1" 2>/dev/null; return; }
+  done
+  return 1
+}
+
+# Rozebere adresu repozitáře: U_HOST (malými, i s portem), U_REPO (vlastník/repo). 1 = není to síťová adresa.
+rozeber_url() {
+  local u=$1
+  U_HOST=""; U_REPO=""
+  case "$u" in
+    https://*|http://*) u=${u#*://}; U_HOST=${u%%/*}; U_REPO=${u#*/}; U_HOST=${U_HOST##*@};;
+    ssh://*) u=${u#ssh://}; U_HOST=${u%%/*}; U_REPO=${u#*/}; U_HOST=${U_HOST##*@}; U_HOST=${U_HOST%%:*};;
+    /*|.*|*://*) return 1;;
+    *@*:*) U_HOST=${u%%:*}; U_HOST=${U_HOST##*@}; U_REPO=${u#*:};;
+    *) return 1;;
+  esac
+  U_HOST=$(male "$U_HOST"); [ "$U_HOST" = ssh.github.com ] && U_HOST=github.com
+  while :; do case "$U_REPO" in /*) U_REPO=${U_REPO#/};; */) U_REPO=${U_REPO%/};; *) break;; esac; done
+  U_REPO=${U_REPO%.git}
+  [ -n "$U_HOST" ] && [ -n "$U_REPO" ]
+}
+
+# Nešifrované http jen pro falešný GitHub v testech.
+schema_hostitele() { if je_test; then case "$1" in 127.0.0.1:*) echo http; return;; esac; fi; echo https; }
+
+# GET na API s tokenem účtu: api_get hostitel/login cesta soubor
+# 0 ok · 1 nedostupné (403/404) · 2 síť · 3 neplatný token · 4 vyčerpaný limit · 5 token nejde přečíst
+# 6 neplatný požadavek (422) · 7 organizace omezuje OAuth aplikace · 8 organizace vyžaduje SSO (API_SSO_URL)
+api_get() { # účet cesta výstup [soubor s JSON tělem → POST]
+  local ucet=$1 cesta=$2 ven=$3 telo=${4:-} host=${1%%/*} sch tok kod url zbyva
+  local -a navic; navic=()
+  [ -n "$telo" ] && navic=( -X POST --data-binary "@$telo" -H 'Content-Type: application/json' )
+  sch=$(schema_hostitele "$host")
+  case "$cesta" in
+    "$sch"://*) url=$cesta;;                        # další stránka z hlavičky Link
+    *) if [ "$host" = github.com ]; then url="https://api.github.com$cesta"; else url="$sch://$host/api/v3$cesta"; fi;;
+  esac
+  tok=$(token_uctu "$ucet") && [ -n "$tok" ] || return 5
+  case "$tok" in *[!A-Za-z0-9_.-]*) return 5;; esac
+  # token jde do curl přes stdin, aby nebyl vidět v seznamu procesů
+  kod=$(printf 'header = "Authorization: Bearer %s"\n' "$tok" | curl -q -sS -L --max-redirs 3 --max-time 20 \
+    --proto "=$sch" --proto-redir "=$sch" -K - -o "$ven" -D "$ven.hlavicky" -w '%{http_code}' \
+    -H 'Accept: application/vnd.github+json' -H 'X-GitHub-Api-Version: 2022-11-28' \
+    -A "Dormant/$DORMANT_VERSION" ${navic[@]+"${navic[@]}"} "$url" 2>/dev/null) || return 2
+  case "$kod" in
+    200|201) return 0;;
+    422) return 6;;
+    401) return 3;;
+    403|429)
+      zbyva=$(hlavicka "$ven.hlavicky" x-ratelimit-remaining)
+      { [ "$zbyva" = 0 ] || [ "$kod" = 429 ] || [ -n "$(hlavicka "$ven.hlavicky" retry-after)" ]; } && return 4
+      omezeni_z_odpovedi "$ven"; return $?;;
+    404|451) omezeni_z_odpovedi "$ven"; return $?;;
+    *) return 2;;
+  esac
+}
+
+# Odmítnutí kvůli pravidlům organizace (GITHUB-SPEC 3.3): SSO podle hlavičky X-GitHub-SSO,
+# omezení OAuth aplikací podle textu odpovědi. Vrací 8 (SSO), 7 (omezení), jinak 1.
+API_SSO_URL=""
+omezeni_z_odpovedi() {
+  local sso
+  sso=$(hlavicka "$1.hlavicky" x-github-sso)
+  if [ -n "$sso" ]; then
+    API_SSO_URL=$(printf '%s' "$sso" | tr ';,' '\n\n' | sed -n 's/^ *url=//p' | head -1)
+    case "$API_SSO_URL" in https://*|http://127.0.0.1:*) ;; *) API_SSO_URL="";; esac
+    return 8
+  fi
+  grep -qi 'OAuth App access restrictions' "$1" 2>/dev/null && return 7
+  return 1
+}
+
+hlavicka() { tr -d '\r' < "$1" 2>/dev/null | awk -v h="$2" 'tolower(substr($0, 1, length(h) + 1)) == h ":" { v = substr($0, length(h) + 2); sub(/^ */, "", v) } END { print v }'; }
+
+# Všechny stránky seznamu: uloží je jako $3.1, $3.2 … Další stránku bere jen z téhož serveru.
+api_stranky() {
+  local n=1 cesta=$2 dalsi zaklad rc
+  while :; do
+    api_get "$1" "$cesta" "$3.$n"; rc=$?; [ $rc = 0 ] || return $rc
+    dalsi=$(hlavicka "$3.$n.hlavicky" link | tr ',' '\n' | sed -n 's/.*<\([^>]*\)>.*rel="next".*/\1/p' | head -1)
+    [ -n "$dalsi" ] && [ $n -lt 100 ] || return 0
+    case "${1%%/*}" in github.com) zaklad=https://api.github.com/;; *) zaklad="$(schema_hostitele "${1%%/*}")://${1%%/*}/api/v3/";; esac
+    case "$dalsi" in "$zaklad"*) ;; *) return 2;; esac
+    cesta=$dalsi; n=$((n + 1))
+  done
+}
+
+# Vidí účet repozitář? Kódy jako api_get.
+ma_pristup() {
+  local f rc
+  f=$(mktemp "${TMPDIR:-/tmp}/dormant-api.XXXXXX") || return 2
+  api_get "$1" "/repos/$2" "$f"; rc=$?
+  if [ $rc = 0 ]; then
+    python3 -I -c 'import json,sys; p = json.load(open(sys.argv[1])).get("permissions") or {}; sys.exit(0 if p.get("pull") else 1)' "$f" 2>/dev/null || rc=1
+  fi
+  rm -f "$f" "$f.hlavicky"
+  return $rc
+}
+
+# Smí účet do repa zapisovat? 0 ano, 1 ne, jinak nejde ověřit (jako ma_pristup).
+ma_zapis() {
+  local f rc
+  f=$(mktemp "${TMPDIR:-/tmp}/dormant-api.XXXXXX") || return 2
+  api_get "$1" "/repos/$2" "$f"; rc=$?
+  if [ $rc = 0 ]; then
+    python3 -I -c 'import json,sys; p = json.load(open(sys.argv[1])).get("permissions") or {}; sys.exit(0 if p.get("push") else 1)' "$f" 2>/dev/null || rc=1
+  fi
+  rm -f "$f" "$f.hlavicky"
+  return $rc
+}
+
+prirazeny() { [ -f "$PRIRAZENI" ] && awk -F'\t' -v p="$1" '$1 == p { print $2; exit }' "$PRIRAZENI"; }
+
+# Zapíše (nebo bez $2 smaže) automatické přiřazení. Ruční volbu uživatele nikdy nepřepíše.
+prirad() {
+  local tmp="$PRIRAZENI.$$"
+  case "$1" in *"	"*) return 0;; esac
+  [ -f "$PRIRAZENI" ] && awk -F'\t' -v p="$1" '$1 == p && $3 != "auto" { n = 1 } END { exit !n }' "$PRIRAZENI" && return 0
+  { [ -f "$PRIRAZENI" ] && awk -F'\t' -v p="$1" '$1 != p' "$PRIRAZENI"
+    [ -n "${2:-}" ] && printf '%s\t%s\tauto\n' "$1" "$2"; } > "$tmp"
+  mv "$tmp" "$PRIRAZENI"
+}
+
+# Účet, který jde určit bez dotazu na GitHub: přiřazený, podle vlastníka, jediný v organizaci.
+# ucet_bez_dotazu účty vlastník/repo [cesta projektu] → UCET; 1 = nejde to poznat
+ucet_bez_dotazu() {
+  local ucty=$1 projekt=${3:-} u vlastnik nalez
+  UCET=""
+  [ -n "$ucty" ] || return 1
+  if [ -n "$projekt" ]; then
+    u=$(prirazeny "$projekt")
+    [ -n "$u" ] && printf '%s\n' "$ucty" | grep -Fxq -- "$u" && { UCET=$u; return 0; }
+  fi
+  vlastnik=$(male "${2%%/*}")
+  while IFS= read -r u; do
+    [ "$(male "${u#*/}")" = "$vlastnik" ] && { UCET=$u; return 0; }
+  done <<< "$ucty"
+  [ -f "$ORGANIZACE" ] || return 1
+  # v organizaci může mít přístup k repu jen některý člen: bez dotazu jen při jednom kandidátovi
+  nalez=$(awk -F'\t' -v o="$vlastnik" 'tolower($2) == o { print $1 }' "$ORGANIZACE" | grep -Fx -- "$ucty")
+  [ "$(printf '%s' "$nalez" | grep -c .)" = 1 ] && { UCET=$nalez; return 0; }
+  return 1
+}
+
+# Vybere účet pro repozitář (4.2): vyber_ucet hostitel vlastník/repo [cesta projektu] → UCET
+# 0 vybráno · 1 žádný účet nemá přístup · 2 nejde ověřit · 3 účty čekají na přihlášení
+# Cesta se předává, jen když repozitář patří projektu (u submodulů ne).
+vyber_ucet() {
+  local host=$1 repo=$2 projekt=${3:-} ucty u rc prihlasit=0 neovereno=0 omezeno=0
+  UCET=""; OMEZENI_KOD=""; OMEZENI_UCET=""
+  ucty=$(ucty_na "$host")
+  [ -n "$ucty" ] || return 3
+  ucet_bez_dotazu "$ucty" "$repo" "$projekt" && return 0
+  while IFS= read -r u; do
+    ma_pristup "$u" "$repo" < /dev/null; rc=$?
+    case $rc in
+      0) UCET=$u; [ -n "$projekt" ] && prirad "$projekt" "$u"; return 0;;
+      1) ;;
+      3) prihlasit=1;;
+      7|8) omezeno=1; OMEZENI_UCET=$u; OMEZENI_KOD=$rc; OMEZENI_SSO=$API_SSO_URL;;
+      *) neovereno=1;;
+    esac
+  done <<< "$ucty"
+  [ $omezeno = 1 ] && return 4
+  [ $neovereno = 1 ] && return 2
+  [ $prihlasit = 1 ] && return 3
+  return 1
+}
+
+# Připraví VZD pro projekt: priprav_pristup cesta adresa [další adresy…]
+# Bez účtu na hostiteli nechá všechno na nastavení uživatele. 1 = přístup není (PRISTUP_CHYBA).
+priprav_pristup() {
+  local d=$1 hlavni=$2 u rc hosti=" " sch bin
+  shift
+  VZD=(); PRISTUP_UCET=""; PRISTUP_CHYBA=""; PRISTUP_DATA=""
+  [ -f "$UCTY" ] || return 0
+  for u in "$@"; do
+    rozeber_url "$u" || continue
+    [ -n "$(ucty_na "$U_HOST" vse)" ] || continue
+    sch=$(schema_hostitele "$U_HOST")
+    # celá adresa má přednost před pravidly insteadOf, která má uživatel v ~/.gitconfig
+    VZD+=( -c "url.$sch://$U_HOST/$U_REPO.git.insteadOf=$u" )
+    case "$hosti" in *" $U_HOST "*) continue;; esac
+    hosti="$hosti$U_HOST "
+    # submoduly
+    VZD+=( -c "url.$sch://$U_HOST/.insteadOf=git@$U_HOST:" -c "url.$sch://$U_HOST/.insteadOf=ssh://git@$U_HOST/" )
+  done
+  [ "$hosti" = " " ] && return 0
+  bin="'${DORMANT_BIN//\'/\'\\\'\'}'"
+  VZD+=( -c credential.helper= -c "credential.helper=!$bin credential" -c credential.useHttpPath=true )
+  export DORMANT_PROJEKT=$d DORMANT_PROJEKT_REPO=""
+
+  rozeber_url "$hlavni" || return 0
+  [ -n "$(ucty_na "$U_HOST" vse)" ] || return 0
+  DORMANT_PROJEKT_REPO="$U_HOST/$U_REPO"
+  vyber_ucet "$U_HOST" "$U_REPO" "$d"; rc=$?
+  PRISTUP_UCET=$UCET
+  case $rc in
+    0) return 0;;
+    1) PRISTUP_KOD=no_access; PRISTUP_CHYBA=$(t "žádný připojený účet nemá přístup k $U_REPO" "no connected account has access to $U_REPO");;
+    2) PRISTUP_KOD=fetch_failed; PRISTUP_CHYBA=$(t "nejde ověřit, který účet má přístup k $U_REPO (síť, limit GitHubu nebo Klíčenka)" "can't verify which account has access to $U_REPO (network, GitHub rate limit or Keychain)");;
+    3) PRISTUP_KOD=login_required; PRISTUP_CHYBA=$(t "účet pro $U_HOST vyžaduje nové přihlášení v aplikaci" "the account for $U_HOST needs to sign in again in the app");;
+    4) popis_omezeni "$U_HOST" "$U_REPO" "$OMEZENI_KOD" "$OMEZENI_UCET" "$OMEZENI_SSO";;
+  esac
+  return 1
+}
+
+# Client ID OAuth aplikace Dormant na github.com: odkaz, kde uživatel požádá organizaci o povolení.
+DORMANT_CLIENT_ID=Ov23liC5qMbmRjs55bMt
+
+# Nastaví PRISTUP_KOD, PRISTUP_CHYBA a PRISTUP_DATA pro omezení organizace (7) nebo SSO (8).
+popis_omezeni() { # hostitel repo kód účet [sso-adresa]
+  local host=$1 org=${2%%/*} sch web zadost
+  sch=$(schema_hostitele "$host")
+  web="$sch://$host"
+  if [ "$3" = 8 ]; then
+    PRISTUP_KOD=sso_required
+    PRISTUP_CHYBA=$(t "organizace $org používá SAML SSO: přihlášení Dormantu (účet ${4#*/}) je potřeba pro ni autorizovat${5:+ — otevři $5}" \
+      "organization $org uses SAML SSO: Dormant's sign-in (account ${4#*/}) has to be authorized for it${5:+ — open $5}")
+    PRISTUP_DATA="{\"org\":$(json_str "$org"),\"account\":$(json_str "$4"),\"url\":$( [ -n "${5:-}" ] && json_str "$5" || echo null )}"
+  else
+    zadost=""
+    [ "$host" = github.com ] && zadost="https://github.com/settings/connections/applications/$DORMANT_CLIENT_ID"
+    PRISTUP_KOD=org_restricted
+    PRISTUP_CHYBA=$(t "organizace $org omezuje přístup aplikací a Dormant zatím nepovolila. Správce ho povolí na $web/orgs/$org/policies/applications${zadost:+, ty o to požádáš na $zadost}" \
+      "organization $org restricts third-party app access and hasn't approved Dormant yet. An admin can approve it at $web/orgs/$org/policies/applications${zadost:+, you can request it at $zadost}")
+    PRISTUP_DATA="{\"org\":$(json_str "$org"),\"account\":$(json_str "$4"),\"adminUrl\":$(json_str "$web/orgs/$org/policies/applications"),\"requestUrl\":$( [ -n "$zadost" ] && json_str "$zadost" || echo null )}"
+  fi
+}
+
+# Všechny adresy remotes projektu tak, jak jsou v configu (bez insteadOf), hlavní první.
+adresy_projektu() { # cesta remote
+  git -C "$1" config --get-all "remote.$2.url"
+  git -C "$1" config --get-regexp '^remote\..*\.(push)?url$' | cut -d' ' -f2-
+}
+
+priprav_pristup_projektu() { # cesta remote
+  local a=() r
+  while IFS= read -r r; do [ -n "$r" ] && a+=( "$r" ); done < <(adresy_projektu "$1" "$2")
+  [ ${#a[@]} -gt 0 ] || { VZD=(); return 0; }
+  priprav_pristup "$1" "${a[@]}"
+}
+
+# git pro příkazy, které mluví se vzdáleným repem (fetch, ls-remote, clone, lfs push)
+gvzd() { git ${VZD[@]+"${VZD[@]}"} "$@"; }
+
+# Selhal fetch s vybraným účtem: není za tím omezení organizace nebo SSO? (GITHUB-SPEC 3.3)
+omezeni_projektu() { # adresa
+  [ -n "${PRISTUP_UCET:-}" ] && rozeber_url "$1" || return 1
+  local f rc; f=$(mktemp "${TMPDIR:-/tmp}/dormant-api.XXXXXX") || return 1
+  API_SSO_URL=""
+  api_get "$PRISTUP_UCET" "/repos/$U_REPO" "$f" < /dev/null; rc=$?
+  rm -f "$f" "$f.hlavicky"
+  case $rc in 7|8) popis_omezeni "$U_HOST" "$U_REPO" "$rc" "$PRISTUP_UCET" "$API_SSO_URL"; return 0;; esac
+  return 1
+}
+
+# Proč selhalo spojení: odvolaný token pojmenuje, automatické přiřazení zahodí, ať se příště vybere znovu.
+proc_selhal_pristup() { # cesta
+  [ -n "$PRISTUP_UCET" ] || return 1
+  local f rc; f=$(mktemp "${TMPDIR:-/tmp}/dormant-api.XXXXXX") || return 1
+  api_get "$PRISTUP_UCET" /user "$f"; rc=$?
+  rm -f "$f" "$f.hlavicky"
+  [ $rc = 0 ] && prirad "$1"
+  [ $rc = 3 ] || return 1
+  t "účet ${PRISTUP_UCET#*/} vyžaduje nové přihlášení v aplikaci" "account ${PRISTUP_UCET#*/} needs to sign in again in the app"
+}
+
+# Správce přihlášení pro git. Odpovídá jen pro hostitele z ucty.tsv; store/erase ignoruje.
+cmd_credential() {
+  [ "${1:-}" = get ] || return 0
+  local k v protokol="" host="" cesta="" projekt="" tok
+  while IFS='=' read -r k v; do
+    case "$k" in protocol) protokol=$v;; host) host=$(male "$v");; path) cesta=$v;; "") break;; esac
+  done
+  [ -n "$host" ] && [ -n "$(ucty_na "$host" vse)" ] || return 0
+  # token nikdy nešifrovaně; quit = git se nesmí ptát nikoho dalšího
+  [ "$protokol" = "$(schema_hostitele "$host")" ] || { echo quit=1; return 0; }
+  cesta=${cesta%/info/lfs*}; cesta=${cesta%/}; cesta=${cesta%.git}
+  [ "$(male "$host/$cesta")" = "$(male "${DORMANT_PROJEKT_REPO:-}")" ] && projekt=${DORMANT_PROJEKT:-}
+  vyber_ucet "$host" "$cesta" "$projekt" && tok=$(token_uctu "$UCET") && [ -n "$tok" ] || { echo quit=1; return 0; }
+  printf 'username=x-access-token\npassword=%s\n' "$tok"
+}
+
+# Účet projektu pro „dormant stav“ (bez sítě), prázdné = neznámý nebo žádný účet není připojený.
+ucet_projektu() { # cesta adresa
+  [ -s "$UCTY" ] && rozeber_url "$2" && ucet_bez_dotazu "$(ucty_na "$U_HOST" vse)" "$U_REPO" "$1" && printf '%s' "$UCET"
+}
+
+# Jsou repozitáře na GitHubu dostupné i bez připojeného účtu? Zkusí nejvýš tři projekty
+# s nastavením gitu uživatele. Nic nemění. Rozhraní pro úvodní obrazovku aplikace.
+cmd_pristup() {
+  local p u zkuseno=0 dostupne=0
+  while IFS= read -r p; do
+    cedulka "$p" >/dev/null && continue
+    u=$(git -C "$p" config --get remote.origin.url) && rozeber_url "$u" || continue
+    [ "$U_HOST" = github.com ] || { je_test && [ "$(schema_hostitele "$U_HOST")" = http ]; } || continue
+    zkuseno=$((zkuseno + 1))
+    git -C "$p" -c http.lowSpeedLimit=1 -c http.lowSpeedTime=15 ls-remote --heads origin >/dev/null 2>&1 < /dev/null \
+      && dostupne=$((dostupne + 1))
+    [ $zkuseno -lt 3 ] || break
+  done < <(all_projects)
+  if [ "${1:-}" = --json ]; then printf '{"checked":%s,"reachable":%s}\n' "$zkuseno" "$dostupne"
+  else say "$(t "Bez připojeného účtu je dostupných $dostupne z $zkuseno zkoušených repozitářů." "Without a connected account, $dostupne of $zkuseno tested repositories are reachable.")"; fi
+}
+
+UCTY_PY='
+import json, sys
+ucty = []
+for radek in sys.stdin:
+    host, login, automat, stav, zaklad = radek.rstrip("\n").split("\t")
+    u = {"host": host, "login": login, "name": None, "avatarUrl": None, "state": stav,
+         "background": automat != "0", "orgs": []}
+    if stav == "ok":
+        d = json.load(open(zaklad))
+        u["name"], u["avatarUrl"] = d.get("name"), d.get("avatar_url")
+        n = 1
+        while True:
+            try: s = json.load(open(zaklad + ".org." + str(n)))
+            except FileNotFoundError: break
+            u["orgs"] += [o["login"] for o in s]
+            n += 1
+    ucty.append(u)
+if sys.argv[1] == "json":
+    print(json.dumps({"accounts": ucty}, ensure_ascii=False))
+elif sys.argv[1] == "org":
+    for u in ucty:
+        for o in u["orgs"]: print(u["host"] + "/" + u["login"] + "\t" + o)
+else:
+    en = len(sys.argv) > 2 and sys.argv[2] == "en"
+    popis = {"ok": "v pořádku", "login_required": "vyžaduje nové přihlášení", "rate_limited": "GitHub dočasně omezil dotazy",
+             "offline": "nejde ověřit (bez spojení)", "no_token": "token v Klíčence nejde přečíst"}
+    if en:
+        popis = {"ok": "OK", "login_required": "needs to sign in again", "rate_limited": "GitHub is temporarily limiting requests",
+                 "offline": "cannot verify (no connection)", "no_token": "cannot read the token from Keychain"}
+    for u in ucty:
+        print(u["host"] + "/" + u["login"] + "  " + popis[u["state"]] + (("  organizations: " if en else "  organizace: ") + ", ".join(u["orgs"]) if u["orgs"] else ""))
+'
+
+# Účty a jejich skutečný stav podle API. Stabilní rozhraní pro aplikaci — pole jen přidávat.
+cmd_ucty() {
+  local tvar=text w host login stav automat n=0 rc radky
+  [ "${1:-}" = --json ] && tvar=json
+  if [ ! -s "$UCTY" ]; then
+    if [ $tvar = json ]; then echo '{"accounts": []}'; else say "$(t "Žádný GitHub účet není připojený." "No GitHub account is connected.")"; fi
+    return 0
+  fi
+  command -v python3 >/dev/null 2>&1 || die "$(t "chybí python3" "python3 is missing")"
+  w=$(mktemp -d "${TMPDIR:-/tmp}/dormant-ucty.XXXXXX") || die "$(t "nejde vytvořit dočasná složka" "can't create a temporary folder")"
+  while IFS=$'\t' read -r host login stav automat; do
+    [ -n "$host" ] && [ -n "$login" ] || continue
+    n=$((n + 1)); host=$(male "$host")
+    api_get "$host/$login" /user "$w/$n" < /dev/null; rc=$?
+    if [ $rc = 0 ]; then api_stranky "$host/$login" '/user/orgs?per_page=100' "$w/$n.org" < /dev/null; rc=$?; fi
+    case $rc in 0) stav=ok;; 1|3) stav=login_required;; 4) stav=rate_limited;; 5) stav=no_token;; *) stav=offline;; esac
+    printf '%s\t%s\t%s\t%s\t%s\n' "$host" "$login" "${automat:-1}" "$stav" "$w/$n" >> "$w/seznam"
+  done < "$UCTY"
+  radky="$w/seznam"; [ -f "$radky" ] || : > "$radky"
+  # organizace pro výběr účtu: čerstvé ověřené, u ostatních účtů nechat poslední známé
+  if python3 -I -c "$UCTY_PY" org < "$radky" > "$w/org"; then
+    if [ -f "$ORGANIZACE" ]; then
+      awk -F'\t' 'NR == FNR { if ($4 != "ok") drz[$1 "/" $2] = 1; next } $1 in drz' "$radky" "$ORGANIZACE" >> "$w/org"
+    fi
+    cp "$w/org" "$ORGANIZACE.$$" && mv "$ORGANIZACE.$$" "$ORGANIZACE"
+  fi
+  python3 -I -c "$UCTY_PY" "$tvar" "$JAZYK" < "$radky"; rc=$?
+  rm -rf "$w"
+  return $rc
+}
+
+# Blokace s kódem: přidá text do BLOCKERS, kód do BLOKACE_KODY a objekt do BLOKACE_JSON.
+block() { # kód text [data jako JSON objekt]
+  BLOCKERS="${BLOCKERS}  • $2
+"
+  BLOKACE_KODY="$BLOKACE_KODY $1"
+  BLOKACE_JSON="${BLOKACE_JSON:+$BLOKACE_JSON,}{\"code\":\"$1\",\"text\":$(json_str "$2"),\"data\":${3:-null}}"
+}
+
+# ---------- kontrola, zda lze projekt bezpečně uspat ----------
+# Nastaví: BLOCKERS, REMOTE, URL, VETEV, COMMIT, VETVE, SUBMODULY, WORK (tmp adresář se seznamy),
+#          KB_TOTAL, KB_REGEN, KB_PRECIOUS, N_PRECIOUS
+kontrola() {
+  local d=$1
+  BLOCKERS=""; BLOKACE_KODY=""; BLOKACE_JSON=""; NEPUSHNUTE_VETVE=""; NEPUSHNUTE_TAGY=""
+  g() { git -C "$d" "$@"; }
+
+  local top
+  top=$(g rev-parse --show-toplevel 2>/dev/null) || { block not_repo "$(t "není to git repozitář" "not a git repository")"; return 1; }
+  top=$(abspath "$top")
+  [ "$top" = "$d" ] || { block not_root "$(t "není to kořen repozitáře (kořen je $top)" "not the repository root (the root is $top)")"; return 1; }
+  [ -d "$d/.git" ] || { block not_root "$(t ".git není složka (worktree nebo submodul) — uspávej hlavní repozitář" ".git is not a folder (worktree or submodule) — sleep the main repository instead")"; return 1; }
+
+  case "$d" in "/"|"$HOME"|"$HOME/") block unsafe_path "$(t "nebezpečná cesta $d" "unsafe path $d")"; return 1;; esac
+  local r
+  for r in $ROOTS; do [ "$d" = "$(abspath "$r")" ] && { block unsafe_path "$(t "to je kořenová složka projektů" "that's the projects root folder")"; return 1; }; done
+
+  is_protected "$d" && { block protected "$(t "projekt je chráněný (dormant odchran, nebo .dormant-keep / PROTECT)" "the project is protected (dormant odchran, or .dormant-keep / PROTECT)")"; return 1; }
+
+  load_repo_regen "$d"
+  WORK=$(mktemp -d "${TMPDIR:-/tmp}/dormant.XXXXXX")
+
+  # vzdálený repozitář
+  REMOTE=$(g remote | grep -x origin || g remote | head -1)
+  [ -n "$REMOTE" ] || { block no_remote "$(t "repozitář nemá žádný remote (není na GitHubu)" "the repository has no remote (it's not on GitHub)")"; return 1; }
+  URL=$(g remote get-url "$REMOTE")
+
+  # rozdělané změny
+  local st
+  st=$(g status --porcelain --untracked-files=all --ignore-submodules=none 2>/dev/null)
+  # Po uložení do záložní větve (--zalozni-vetev) se nehlásí, pokud se od zálohy nic nezměnilo.
+  if [ -n "$st" ] && { [ -z "${ZALOHA_STROM:-}" ] || [ "$(strom_pracovni "$d")" != "$ZALOHA_STROM" ]; }; then
+    local ukazka
+    ukazka="$(printf '%s\n' "$st" | head -3 | sed 's/^...//' | tr '\n' ' ')$( [ "$(printf '%s\n' "$st" | wc -l)" -gt 3 ] && echo '…')"
+    block dirty "$(t "necommitnuté nebo nesledované soubory: $ukazka" "uncommitted or untracked files: $ukazka")" \
+      "{\"count\":$(printf '%s\n' "$st" | wc -l | tr -d ' '),\"files\":$(printf '%s\n' "$st" | head -200 | json_pole)}"
+  fi
+  local skryte; skryte=$(g stash list 2>/dev/null | wc -l | tr -d ' ')
+  [ "$skryte" -gt 0 ] && block stash "$(t "máš uložený git stash (${skryte}×)" "you have a saved git stash (${skryte}×)")"
+
+  local wt
+  wt=$(g worktree list --porcelain 2>/dev/null | grep -c '^worktree ')
+  [ "$wt" -gt 1 ] && block worktree "$(t "repozitář má další git worktree ($((wt - 1))×) — nejdřív je ukliď (git worktree remove)" "the repository has another git worktree ($((wt - 1))×) — clean it up first (git worktree remove)")"
+
+  local nested
+  nested=$(find "$d" -mindepth 2 \( -name node_modules -o -name Pods \) -prune -o -type d -name .git -print 2>/dev/null | head -3)
+  [ -n "$nested" ] && block nested_repo "$(t "uvnitř je jiný git repozitář: ${nested#$d/}" "there's another git repository inside: ${nested#$d/}")"
+
+  # stáhnout stav z GitHubu
+  if ! priprav_pristup_projektu "$d" "$REMOTE"; then
+    block "$PRISTUP_KOD" "$PRISTUP_CHYBA — $(t "bez ověření nic nemažu" "nothing gets deleted without verification")" "${PRISTUP_DATA:-}"
+    return 1
+  fi
+  if ! gvzd -C "$d" fetch --all --tags --prune --quiet 2>"$WORK/fetch.err"; then
+    local proc kod=fetch_failed
+    if omezeni_projektu "$URL"; then
+      block "$PRISTUP_KOD" "$PRISTUP_CHYBA — $(t "bez ověření nic nemažu" "nothing gets deleted without verification")" "$PRISTUP_DATA"
+      return 1
+    fi
+    if proc=$(proc_selhal_pristup "$d"); then kod=login_required; else proc=$(head -1 "$WORK/fetch.err"); fi
+    block $kod "$(t "nepodařilo se spojit s GitHubem ($proc)" "couldn't connect to GitHub ($proc)") — $(t "bez ověření nic nemažu" "nothing gets deleted without verification")"
+    return 1
+  fi
+
+  # větve a commity, které nejsou na GitHubu
+  VETEV=$(g symbolic-ref --quiet --short HEAD 2>/dev/null)
+  COMMIT=$(g rev-parse HEAD 2>/dev/null)
+  VETVE=$(g for-each-ref --format='%(refname:short)' refs/heads | tr '\n' ' ')
+  local b cnt
+  for b in $VETVE; do
+    cnt=$(g rev-list --count "refs/heads/$b" --not --remotes="$REMOTE" 2>/dev/null || echo 1)
+    [ "$cnt" != "0" ] && NEPUSHNUTE_VETVE="$NEPUSHNUTE_VETVE $b" && block unpushed_branch "$(t "větev '$b' má $cnt commit(ů), které nejsou na GitHubu (git push -u $REMOTE $b)" "branch '$b' has $cnt commit(s) that aren't on GitHub (git push -u $REMOTE $b)")" \
+      "{\"branch\":$(json_str "$b"),\"commits\":$cnt}"
+  done
+  if [ -z "$VETEV" ] && [ -n "$COMMIT" ]; then
+    cnt=$(g rev-list --count HEAD --not --remotes="$REMOTE" 2>/dev/null || echo 1)
+    [ "$cnt" != "0" ] && block detached "$(t "odpojený HEAD s commity, které nejsou na GitHubu" "detached HEAD with commits that aren't on GitHub")"
+  fi
+
+  # tagy
+  g for-each-ref --format='%(refname:strip=2)' refs/tags | sort > "$WORK/tags.local"
+  gvzd -C "$d" ls-remote --tags --refs "$REMOTE" 2>/dev/null | awk '{sub("refs/tags/","",$2); print $2}' | sort > "$WORK/tags.remote"
+  local missing
+  NEPUSHNUTE_TAGY=$(comm -23 "$WORK/tags.local" "$WORK/tags.remote" | tr '\n' ' ')
+  missing=$(comm -23 "$WORK/tags.local" "$WORK/tags.remote" | head -5 | tr '\n' ' ')
+  [ -n "$missing" ] && block unpushed_tag "$(t "tagy, které nejsou na GitHubu: $missing(git push --tags)" "tags that aren't on GitHub: $missing(git push --tags)")" \
+    "{\"tags\":$(comm -23 "$WORK/tags.local" "$WORK/tags.remote" | json_pole)}"
+
+  # submoduly
+  SUBMODULY=0
+  if [ -f "$d/.gitmodules" ]; then
+    SUBMODULY=1
+    local unp
+    unp=$(g submodule foreach --quiet --recursive 'n=$(git rev-list --count HEAD --not --remotes 2>/dev/null || echo 1); [ "$n" != 0 ] && echo "$displaypath"' 2>/dev/null)
+    [ -n "$unp" ] && block submodule "$(t "submoduly s commity mimo GitHub: $unp" "submodules with commits that aren't on GitHub: $unp")"
+  fi
+
+  # Git LFS
+  if grep -qs 'filter=lfs' "$d/.gitattributes"; then
+    if ! command -v git-lfs >/dev/null 2>&1; then
+      block lfs "$(t "projekt používá Git LFS, ale git-lfs není nainstalovaný" "the project uses Git LFS, but git-lfs isn't installed")"
+    elif [ -n "$(gvzd -C "$d" lfs push --dry-run "$REMOTE" --all 2>/dev/null)" ]; then
+      block lfs "$(t "LFS soubory nejsou nahrané na GitHub (git lfs push --all $REMOTE)" "LFS files aren't uploaded to GitHub (git lfs push --all $REMOTE)")"
+    fi
+  fi
+
+  # ignorované soubory: regenerovatelné vs. cenné
+  : > "$WORK/regen.lst"; : > "$WORK/precious.lst"
+  KB_REGEN=0; KB_PRECIOUS=0; N_PRECIOUS=0
+  local e kb
+  while IFS= read -r -d '' e; do
+    case "$e" in ""|/*|*..*) continue;; esac
+    kb=$(du_kb "$d/$e")
+    if is_regen_path "$e"; then
+      printf '%s\0' "$e" >> "$WORK/regen.lst"; KB_REGEN=$((KB_REGEN + kb))
+    else
+      printf '%s\0' "$e" >> "$WORK/precious.lst"; KB_PRECIOUS=$((KB_PRECIOUS + kb)); N_PRECIOUS=$((N_PRECIOUS + 1))
+    fi
+  done < <(g ls-files -z -o -i --exclude-standard --directory 2>/dev/null)
+
+  if [ "$KB_PRECIOUS" -gt $((PRECIOUS_MAX_MB * 1024)) ]; then
+    local big
+    big=$(tr '\0' '\n' < "$WORK/precious.lst" | while IFS= read -r e; do printf '%s\t%s\n' "$(du_kb "$d/$e")" "$e"; done | sort -rn | head -3 | awk -F'\t' '{printf "%s (%d MB) ", $2, $1/1024}')
+    block too_large "$(t "lokálních souborů mimo git je $(hsize "$KB_PRECIOUS") (limit $PRECIOUS_MAX_MB MB): ${big}— pokud jdou znovu vytvořit, přidej je do .dormant-regen nebo REGENERABLE_EXTRA" \
+      "local files outside git take $(hsize "$KB_PRECIOUS") (limit $PRECIOUS_MAX_MB MB): ${big}— if they can be recreated, add them to .dormant-regen or REGENERABLE_EXTRA")" \
+      "{\"localKB\":$KB_PRECIOUS,\"limitMB\":$(json_int "$PRECIOUS_MAX_MB")}"
+  fi
+
+  KB_TOTAL=$(du_kb "$d")
+  [ -z "$BLOCKERS" ]
+}
+
+list_keys() { # vypíše klíče/tajemství mezi cennými soubory
+  local d=$1 e f
+  tr '\0' '\n' < "$WORK/precious.lst" | while IFS= read -r e; do
+    if [ -d "$d/$e" ]; then
+      find "$d/$e" -type f 2>/dev/null | while IFS= read -r f; do matches_key "$f" && printf '%s\n' "${f#$d/}"; done
+    else
+      matches_key "$e" && printf '%s\n' "$e"
+    fi
+  done
+}
+
+print_blockers() {
+  say "🚫 $(t "$(basename "$1") nejde bezpečně uspat:" "$(basename "$1") can't be put to sleep safely:")"
+  printf '%s' "$BLOCKERS"
+}
+
+cleanup_work() { [ -n "${WORK:-}" ] && rm -rf "$WORK"; WORK=""; }
+
+# ---------- Vyřešení blokací: pushnout, záložní větev (GITHUB-SPEC 4.3) ----------
+# Vzory tokenů v posílaných souborech; hodnota se nikdy nevypíše celá.
+VZORY_TAJEMSTVI='gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|-----BEGIN ([A-Z0-9]+ )*PRIVATE KEY-----|xox[bp]-[A-Za-z0-9-]{10,}'
+MAX_SOUBOR_MB=50
+
+# Strom pracovní složky (index + všechny změny mimo .gitignore) bez zásahu do skutečného indexu.
+strom_pracovni() {
+  local d=$1 idx="$WORK/index.zaloha"
+  rm -f "$idx"; cp "$d/.git/index" "$idx" 2>/dev/null
+  GIT_INDEX_FILE=$idx git -C "$d" add -A >/dev/null 2>&1 && GIT_INDEX_FILE=$idx git -C "$d" write-tree
+}
+
+maskuj() { # ukázka nálezu bez hodnoty
+  case "$1" in -----*) printf '%s' "$1";; *) printf "$(t "%s… (%d znaků)" "%s… (%d characters)")" "${1:0:4}" "${#1}";; esac
+}
+
+nalez() { # kód soubor řádek text
+  printf '%s\037%s\037%s\037%s\n' "$1" "$2" "$3" "$4" >> "$WORK/nalezy.tsv"
+}
+
+# Projde všechno, co by odešlo na GitHub (objekty dosažitelné z tipů a ne z remote).
+# Nález = tajemství nebo soubor nad MAX_SOUBOR_MB; vrací 1 a nálezy jako blokace.
+kontrola_odeslani() { # cesta remote tip…
+  local d=$1 rem=$2 typ obj vel cesta radek shoda jmeno
+  shift 2
+  : > "$WORK/nalezy.tsv"
+  git -C "$d" rev-list --objects "$@" --not --remotes="$rem" 2>/dev/null \
+    | git -C "$d" cat-file --batch-check='%(objecttype) %(objectname) %(objectsize) %(rest)' > "$WORK/odeslat.lst"
+  while read -r typ obj vel cesta; do
+    [ "$typ" = blob ] || continue
+    if [ "$vel" -gt $((MAX_SOUBOR_MB * 1048576)) ]; then
+      nalez large_file "$cesta" "" "$(t "soubor $cesta má $((vel / 1048576)) MB (GitHub přijme nejvýš $MAX_SOUBOR_MB MB)" "file $cesta is $((vel / 1048576)) MB (GitHub accepts at most $MAX_SOUBOR_MB MB)")"
+      continue
+    fi
+    jmeno=$(basename "$cesta")
+    case "$jmeno" in *.example|*.sample|*.template|*.dist) ;; *)
+      matches_key "$jmeno" && nalez secret_file "$cesta" "" "$(t "soubor $cesta vypadá jako klíč nebo tajemství" "file $cesta looks like a key or secret")";;
+    esac
+    [ "$vel" -le 5242880 ] || continue
+    git -C "$d" cat-file blob "$obj" 2>/dev/null | LC_ALL=C grep -IonE "$VZORY_TAJEMSTVI" 2>/dev/null | head -5 > "$WORK/shody"
+    while IFS=: read -r radek shoda; do
+      nalez secret "$cesta" "$radek" "$(t "tajemství v $cesta:$radek" "secret in $cesta:$radek") ($(maskuj "$shoda"))"
+    done < "$WORK/shody"
+  done < "$WORK/odeslat.lst"
+  rm -f "$WORK/shody"
+  [ -s "$WORK/nalezy.tsv" ] || return 0
+  BLOCKERS=""; BLOKACE_KODY=""; BLOKACE_JSON=""
+  local k f t
+  while IFS=$'\037' read -r k f radek t; do
+    block "$k" "$t" "{\"file\":$(json_str "$f"),\"line\":$(json_num "$radek")}"
+  done < "$WORK/nalezy.tsv"
+  return 1
+}
+
+# Jdou všechny blokace vyřešit tím, co uživatel povolil?
+jde_vyresit() {
+  local k
+  [ -n "$BLOKACE_KODY" ] || return 1
+  for k in $BLOKACE_KODY; do
+    case "$k" in
+      unpushed_branch|unpushed_tag) [ "${PUSH:-0}" = 1 ] || return 1;;
+      dirty) [ "${ZALOHA:-0}" = 1 ] || return 1;;
+      *) return 1;;
+    esac
+  done
+}
+
+# Připraví, co se pošle: ODESLAT (refspecy), TIPY, ZALOHA_VETEV/ZALOHA_STROM/ZALOHA_COMMIT.
+# Nic neposílá a pracovní složky ani indexu se nedotkne.
+priprav_odeslani() {
+  local d=$1 b t c n
+  ODESLAT=(); TIPY=(); ZALOHA_VETEV=""; ZALOHA_STROM=""; ZALOHA_COMMIT=""; PLAN_ODESLANI=""
+  case " $BLOKACE_KODY " in *" unpushed_branch "*|*" unpushed_tag "*)
+    for b in $NEPUSHNUTE_VETVE; do
+      ODESLAT+=( "refs/heads/$b:refs/heads/$b" ); TIPY+=( "refs/heads/$b" )
+      n=$(git -C "$d" rev-list --count "refs/heads/$b" --not --remotes="$REMOTE")
+      PLAN_ODESLANI="$PLAN_ODESLANI   $(t "větev $b: $n commit(ů)" "branch $b: $n commit(s)")
+$(git -C "$d" log --format='      %h %s' -5 "refs/heads/$b" --not --remotes="$REMOTE")
+"
+    done
+    for t in $NEPUSHNUTE_TAGY; do ODESLAT+=( "refs/tags/$t:refs/tags/$t" ); TIPY+=( "refs/tags/$t" ); done
+    [ -n "$NEPUSHNUTE_TAGY" ] && PLAN_ODESLANI="$PLAN_ODESLANI   $(t "tagy" "tags"): $NEPUSHNUTE_TAGY
+";;
+  esac
+  case " $BLOKACE_KODY " in *" dirty "*)
+    # velké soubory se do objektů gitu ani nepřidají
+    : > "$WORK/nalezy.tsv"
+    while IFS= read -r -d '' t; do
+      [ -f "$d/$t" ] || continue
+      [ "$(du_kb "$d/$t")" -gt $((MAX_SOUBOR_MB * 1024)) ] \
+        && nalez large_file "$t" "" "$(t "soubor $t má $(( $(du_kb "$d/$t") / 1024 )) MB (GitHub přijme nejvýš $MAX_SOUBOR_MB MB)" "file $t is $(( $(du_kb "$d/$t") / 1024 )) MB (GitHub accepts at most $MAX_SOUBOR_MB MB)")"
+    done < <(git -C "$d" ls-files -z -m -o --exclude-standard)
+    if [ -s "$WORK/nalezy.tsv" ]; then
+      BLOCKERS=""; BLOKACE_KODY=""; BLOKACE_JSON=""
+      while IFS=$'\037' read -r b c n t; do block "$b" "$t" "{\"file\":$(json_str "$c"),\"line\":null}"; done < "$WORK/nalezy.tsv"
+      return 1
+    fi
+    git -C "$d" rev-parse --verify --quiet HEAD >/dev/null || { BLOCKERS=""; BLOKACE_KODY=""; BLOKACE_JSON=""
+      block dirty "$(t "repozitář nemá žádný commit, záložní větev nejde založit" "the repository has no commits, so a backup branch can't be created")"; return 1; }
+    ZALOHA_STROM=$(strom_pracovni "$d") || { block dirty "$(t "rozdělanou práci nejde připravit do commitu" "the work in progress can't be prepared for a commit")"; return 1; }
+    local vetev; local -a id; id=()
+    git -C "$d" config user.email >/dev/null || id=( -c user.name=Dormant -c user.email=dormant@localhost )
+    ZALOHA_COMMIT=$(git -C "$d" ${id[@]+"${id[@]}"} commit-tree "$ZALOHA_STROM" -p HEAD \
+      -m "$(t "dormant: rozdělaná práce před uspáním${VETEV:+ (větev $VETEV)}" "dormant: work in progress before sleep${VETEV:+ (branch $VETEV)}")") || return 1
+    vetev="dormant/zaloha-$(date +%Y-%m-%d-%H%M)"; n=2; ZALOHA_VETEV=$vetev
+    while git -C "$d" show-ref --quiet "refs/remotes/$REMOTE/$ZALOHA_VETEV"; do ZALOHA_VETEV="$vetev-$n"; n=$((n + 1)); done
+    ODESLAT+=( "$ZALOHA_COMMIT:refs/heads/$ZALOHA_VETEV" ); TIPY+=( "$ZALOHA_COMMIT" )
+    PLAN_ODESLANI="$PLAN_ODESLANI   $(t "záložní větev" "backup branch") $ZALOHA_VETEV:
+$(git -C "$d" diff --name-status HEAD "$ZALOHA_STROM" | head -20 | sed 's/^/      /')
+";;
+  esac
+  # Repo, kam účet nesmí zapisovat (cizí repo, jen čtení), se pozná předem přes API.
+  if [ -n "${PRISTUP_UCET:-}" ] && rozeber_url "$URL"; then
+    ma_zapis "$PRISTUP_UCET" "$U_REPO" < /dev/null
+    if [ $? = 1 ]; then
+      BLOCKERS=""; BLOKACE_KODY=""; BLOKACE_JSON=""
+      block no_push_access "$(t "účet ${PRISTUP_UCET#*/} nemá právo zapisovat do $U_REPO — je to cizí repozitář, nebo v něm máš jen čtení. Pushni do vlastního forku (git remote set-url $REMOTE …), nebo požádej vlastníka o přístup" \
+        "account ${PRISTUP_UCET#*/} can't write to $U_REPO — it's someone else's repository, or you only have read access. Push to your own fork (git remote set-url $REMOTE …), or ask the owner for access")" \
+        "{\"repo\":$(json_str "$U_REPO"),\"account\":$(json_str "$PRISTUP_UCET")}"
+      return 1
+    fi
+  fi
+  kontrola_odeslani "$d" "$REMOTE" "${TIPY[@]}"
+}
+
+# Pošle připravené refy najednou (--atomic: buď všechno, nebo nic), nikdy s --force.
+odesli() { # cesta
+  local d=$1 out rc
+  out=$(gvzd -C "$d" push --atomic --porcelain "$REMOTE" "${ODESLAT[@]}" 2>&1); rc=$?
+  [ $rc = 0 ] && return 0
+  BLOCKERS=""; BLOKACE_KODY=""; BLOKACE_JSON=""
+  if printf '%s\n' "$out" | grep -qE 'non-fast-forward|fetch first|stale info|\[rejected\]'; then
+    block push_rejected "$(t "na GitHubu jsou mezitím novější commity — nic jsem nepřepsal; stáhni je (git pull) a zkus to znovu" "GitHub has newer commits in the meantime — nothing was overwritten; pull them (git pull) and try again")" \
+      "{\"refs\":$(printf '%s\n' "$out" | awk -F'\t' '$1 == "!" { split($2, a, ":"); print a[2] }' | json_pole)}"
+    return 2
+  fi
+  if printf '%s\n' "$out" | grep -qiE 'permission to .* denied|error: 403|returned error: 403|access denied|not allowed to push|protected branch'; then
+    block no_push_access "$(t "GitHub push odmítl: nemáš právo zapisovat do $URL (cizí repozitář, jen čtení, nebo chráněná větev). Nic se neposlalo — pushni do vlastního forku, nebo požádej vlastníka o přístup" \
+      "GitHub rejected the push: you can't write to $URL (someone else's repository, read-only access, or a protected branch). Nothing was sent — push to your own fork, or ask the owner for access")" \
+      "{\"repo\":$(json_str "$URL"),\"account\":$(json_str "${PRISTUP_UCET:-}")}"
+    return 2
+  fi
+  local proc; proc=$(printf '%s\n' "$out" | grep -vE '^(To |Done)' | head -2 | tr '\n' ' ')
+  block push_failed "$(t "push na GitHub selhal: $proc" "push to GitHub failed: $proc")"
+  return 1
+}
+
+# ---------- Založení repozitáře (GITHUB-SPEC 4.3, G4) ----------
+# Název repa z názvu složky: povolené jsou písmena, číslice, tečka, pomlčka a podtržítko.
+nazev_repa() { # diakritika pryč (Žluťoučký → Zlutoucky), ostatní znaky na pomlčku
+  python3 -I -c 'import re,sys,unicodedata as u
+t = "".join(c for c in u.normalize("NFKD", sys.argv[1]) if not u.combining(c))
+print(re.sub(r"^[-.]+|-+$", "", re.sub(r"[^A-Za-z0-9._-]+", "-", t)), end="")' "$1"
+}
+
+# Účet, pod kterým jde repo založit pro vlastníka X: jeho vlastní login, nebo člen organizace X.
+# Nastaví ZR_UCET a ZR_ORG (prázdné = repo pod účtem uživatele).
+ucet_pro_vlastnika() { # vlastník
+  local v; v=$(male "$1"); ZR_UCET=""; ZR_ORG=""
+  local h u
+  for h in $(awk -F'\t' '{ print tolower($1) }' "$UCTY" 2>/dev/null | sort -u); do
+    while IFS= read -r u; do
+      [ -n "$u" ] || continue
+      [ "$(male "${u#*/}")" = "$v" ] && { ZR_UCET=$u; return 0; }
+    done <<< "$(ucty_na "$h")"
+  done
+  [ -f "$ORGANIZACE" ] || return 1
+  while IFS=$'\t' read -r u o; do
+    [ "$(male "$o")" = "$v" ] || continue
+    ucty_na "${u%%/*}" | grep -Fxq -- "$u" || continue
+    ZR_UCET=$u; ZR_ORG=$o; return 0
+  done < "$ORGANIZACE"
+  return 1
+}
+
+zr_json() { # cesta vlastník název soukromé url jde
+  local d=$1 b
+  printf '{"name":%s,"path":%s,"owner":%s,"repo":%s,"private":%s,"account":%s,"url":%s,"canCreate":%s,"branches":%s,"tags":%s,"blockers":[%s]}\n' \
+    "$(json_str "$(basename "$d")")" "$(json_str "$d")" "$(json_str "$2")" "$(json_str "$3")" "$4" \
+    "$( [ -n "${ZR_UCET:-}" ] && json_str "$ZR_UCET" || echo null)" \
+    "$( [ -n "$5" ] && json_str "$5" || echo null)" "$6" \
+    "$(git -C "$d" for-each-ref --format='%(refname:short)' refs/heads 2>/dev/null | json_pole)" \
+    "$(git -C "$d" for-each-ref --format='%(refname:short)' refs/tags 2>/dev/null | json_pole)" \
+    "$BLOKACE_JSON"
+}
+
+cmd_zaloz_repo() {
+  local arg="" vlastnik="" nazev="" soukrome=true dry=0 json=0 yes=0 a
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --vlastnik) vlastnik=${2:-}; shift;;
+      --nazev) nazev=${2:-}; shift;;
+      --verejne) soukrome=false;;
+      --zkouska|-n) dry=1;;
+      --json) json=1;;
+      --ano|-y) yes=1;;
+      -*) die "$(t "neznámý přepínač $1" "unknown option $1")";;
+      *) arg=$1;;
+    esac
+    shift
+  done
+  [ -n "$arg" ] && [ -n "$vlastnik" ] || die "$(t "použití: dormant zaloz-repo <projekt> --vlastnik <účet nebo organizace> [--nazev N] [--verejne] [--zkouska] [--json] [--ano]" "usage: dormant zaloz-repo <project> --vlastnik <account or organization> [--nazev N] [--verejne] [--zkouska] [--json] [--ano]")"
+  [ "${DORMANT_AUTOMAT:-0}" != 1 ] || die "$(t "automat nikdy nezakládá repozitáře" "the scheduler never creates repositories")"
+  [ "$json" = 0 ] || [ "$dry" = 1 ] || die "$(t "--json jde jen se --zkouska" "--json only works with --zkouska")"
+  local d; d=$(resolve_project "$arg") || die "$(t "projekt '$arg' nenalezen" "project '$arg' not found")"
+  spi "$d" && die "$(t "$(basename "$d") spí" "$(basename "$d") is asleep")"
+  [ "$(abspath "$(git -C "$d" rev-parse --show-toplevel 2>/dev/null)")" = "$d" ] || die "$(t "$(basename "$d") není kořen git repozitáře" "$(basename "$d") is not the root of a git repository")"
+  [ -z "$(git -C "$d" remote)" ] || die "$(t "$(basename "$d") už remote má ($(git -C "$d" remote | head -1)) — zaloz-repo je jen pro projekty bez GitHubu" "$(basename "$d") already has a remote ($(git -C "$d" remote | head -1)) — zaloz-repo is only for projects without GitHub")"
+  [ -n "$nazev" ] || nazev=$(nazev_repa "$(basename "$d")")
+  [ "$(nazev_repa "$nazev")" = "$nazev" ] && [ -n "$nazev" ] || die "$(t "název repa '$nazev' obsahuje nepovolené znaky (jen písmena, číslice, . - _)" "repository name '$nazev' contains characters that aren't allowed (only letters, digits, . - _)")"
+
+  BLOCKERS=""; BLOKACE_KODY=""; BLOKACE_JSON=""
+  WORK=$(mktemp -d "${TMPDIR:-/tmp}/dormant.XXXXXX")
+  local url="" jde=true host druh
+  if [ "$soukrome" = true ]; then druh=$(t soukromý private); else druh=$(t VEŘEJNÝ PUBLIC); fi
+  ucet_pro_vlastnika "$vlastnik" || block no_account "$(t "žádný připojený účet nemůže zakládat repozitáře pro $vlastnik (přidej účet v aplikaci, nebo zvol svůj účet či organizaci, kde jsi členem)" \
+    "no connected account can create repositories for $vlastnik (add an account in the app, or choose your own account or an organization you're a member of)")"
+  if [ -n "$ZR_UCET" ]; then
+    host=${ZR_UCET%%/*}
+    url="$(schema_hostitele "$host")://$host/$vlastnik/$nazev"
+    [ "$host" = github.com ] && url="https://github.com/$vlastnik/$nazev"
+  fi
+  git -C "$d" rev-parse --verify --quiet HEAD >/dev/null || block no_commits "$(t "repozitář nemá žádný commit — nejdřív commitni" "the repository has no commits — commit first")"
+  if [ -n "$ZR_UCET" ]; then
+    local f rc; f="$WORK/repo.json"
+    api_get "$ZR_UCET" "/repos/$vlastnik/$nazev" "$f" < /dev/null; rc=$?
+    case $rc in
+      0) block repo_exists "$(t "repozitář $vlastnik/$nazev na GitHubu už existuje — zvol jiný název" "repository $vlastnik/$nazev already exists on GitHub — choose a different name")" "{\"repo\":$(json_str "$vlastnik/$nazev")}";;
+      1) ;;
+      3) block login_required "$(t "účet ${ZR_UCET#*/} vyžaduje nové přihlášení v aplikaci" "account ${ZR_UCET#*/} needs to sign in again in the app")";;
+      7|8) popis_omezeni "${ZR_UCET%%/*}" "$vlastnik/$nazev" "$rc" "$ZR_UCET" "$API_SSO_URL"
+           block "$PRISTUP_KOD" "$PRISTUP_CHYBA" "$PRISTUP_DATA";;
+      *) block fetch_failed "$(t "nejde ověřit, jestli $vlastnik/$nazev už existuje (síť, limit GitHubu nebo Klíčenka)" "can't verify whether $vlastnik/$nazev already exists (network, GitHub rate limit or Keychain)")";;
+    esac
+  fi
+  # všechno, co odejde: všechny větve a tagy (remote ještě není)
+  if git -C "$d" rev-parse --verify --quiet HEAD >/dev/null; then
+    local tipy=() t
+    while IFS= read -r t; do tipy+=( "$t" ); done < <(git -C "$d" for-each-ref --format='%(refname)' refs/heads refs/tags)
+    if [ -z "$BLOKACE_KODY" ] && ! kontrola_odeslani "$d" "__zadny__" "${tipy[@]}"; then :; fi
+  fi
+  [ -z "$BLOKACE_KODY" ] || jde=false
+
+  if [ "$jde" = false ]; then
+    if [ "$json" = 1 ]; then zr_json "$d" "$vlastnik" "$nazev" "$soukrome" "$url" false
+    else say "🚫 $(t "repozitář pro $(basename "$d") nejde založit:" "a repository for $(basename "$d") can't be created:")"; printf '%s' "$BLOCKERS"; fi
+    cleanup_work; return 2
+  fi
+  if [ "$dry" = 1 ]; then
+    if [ "$json" = 1 ]; then zr_json "$d" "$vlastnik" "$nazev" "$soukrome" "$url" true
+    else
+      local vetve; vetve=$(git -C "$d" for-each-ref --format='%(refname:short)' refs/heads | tr '\n' ' ')
+      say "➕ $(t "Založím $druh repozitář $url (účet ${ZR_UCET#*/})" "I'll create a $druh repository $url (account ${ZR_UCET#*/})")"
+      say "   $(t "a pošlu do něj větve: $vetve" "and push these branches to it: $vetve")"
+      say "   $(t "(zkouška — nic jsem nezaložil)" "(dry run — nothing was created)")"
+    fi
+    cleanup_work; return 0
+  fi
+  if [ "$yes" != 1 ]; then
+    printf '%s ' "$(t "Založit $druh repozitář $url a poslat do něj větve? [a/N]" "Create a $druh repository $url and push the branches to it? [y/N]")"
+    local odp; read -r odp
+    case "$odp" in a|A|ano|y|Y|yes) ;; *) say "$(t "Nic jsem nezaložil." "Nothing was created.")"; cleanup_work; return 0;; esac
+  fi
+
+  local cesta="/user/repos"
+  [ -n "$ZR_ORG" ] && cesta="/orgs/$ZR_ORG/repos"
+  printf '{"name":%s,"private":%s,"auto_init":false}' "$(json_str "$nazev")" "$soukrome" > "$WORK/nove.json"
+  api_get "$ZR_UCET" "$cesta" "$WORK/odpoved.json" "$WORK/nove.json" < /dev/null; rc=$?
+  case $rc in
+    0) ;;
+    6) cleanup_work; say "🚫 $(t "GitHub repozitář nezaložil: $vlastnik/$nazev už existuje nebo má neplatný název" "GitHub didn't create the repository: $vlastnik/$nazev already exists or has an invalid name")"; return 2;;
+    3) cleanup_work; say "🚫 $(t "účet ${ZR_UCET#*/} vyžaduje nové přihlášení v aplikaci" "account ${ZR_UCET#*/} needs to sign in again in the app")"; return 2;;
+    1) cleanup_work; say "🚫 $(t "GitHub odmítl založit repozitář pod $vlastnik (chybí oprávnění v organizaci?)" "GitHub refused to create a repository under $vlastnik (missing organization permission?)")"; return 2;;
+    7|8) popis_omezeni "${ZR_UCET%%/*}" "$vlastnik/$nazev" "$rc" "$ZR_UCET" "$API_SSO_URL"
+         cleanup_work; say "🚫 $PRISTUP_CHYBA"; return 2;;
+    *) cleanup_work; die "$(t "založení repozitáře selhalo (síť nebo GitHub) — nic se nezměnilo" "creating the repository failed (network or GitHub) — nothing changed")";;
+  esac
+  local klon
+  klon=$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["clone_url"])' "$WORK/odpoved.json" 2>/dev/null)
+  [ -n "$klon" ] || klon="$url.git"
+  log "založeno repo $klon pro $d"
+  git -C "$d" remote add origin "$klon" || { cleanup_work; die "$(t "repo je založené ($url), ale nejde přidat remote origin" "the repository was created ($url), but the origin remote can't be added")"; }
+  prirad "$d" "$ZR_UCET"
+  priprav_pristup_projektu "$d" origin || VZD=()
+  local vetev; vetev=$(git -C "$d" symbolic-ref --quiet --short HEAD 2>/dev/null)
+  if ! gvzd -C "$d" push --atomic --quiet origin 'refs/heads/*:refs/heads/*' 'refs/tags/*:refs/tags/*' 2>"$WORK/push.err"; then
+    local proc; proc=$(head -1 "$WORK/push.err")
+    say "⚠️  $(t "Repo $url je založené, ale push selhal: $proc" "Repository $url was created, but the push failed: $proc")"
+    say "   $(t "Zkus to znovu přes Pushnout a uspat (dormant uspi $(basename "$d") --pushnout)." "Try again with Push and sleep (dormant uspi $(basename "$d") --pushnout).")"
+    cleanup_work; return 1
+  fi
+  [ -n "$vetev" ] && git -C "$d" branch --quiet --set-upstream-to="origin/$vetev" "$vetev" 2>/dev/null
+  printf '%s\tzalozeno\t%s\t%s\t%s\n' "$(now)" "$d" "$vlastnik/$nazev" "$url" >> "$REGISTR"
+  if [ "$soukrome" = true ]; then druh=$(t soukromé private); else druh=$(t veřejné public); fi
+  say "✅ $(t "Založeno: $url ($druh), větve jsou na GitHubu." "Created: $url ($druh), the branches are on GitHub.")"
+  cleanup_work
+}
+
+# ---------- Repozitáře na GitHubu a naklonování (GITHUB-SPEC 4.3 a 5.5, G5) ----------
+REPOZITARE_PY='
+import json, os, sys
+ucty, mistni = sys.argv[1], sys.argv[2]
+na_disku = {}
+for radek in open(mistni, encoding="utf-8", errors="replace"):
+    c = radek.rstrip("\n").split("\t")
+    if len(c) == 3:
+        na_disku.setdefault(c[0], (c[1], c[2]))
+vystup_uctu, repa, videno = [], [], set()
+for radek in open(ucty, encoding="utf-8"):
+    ucet, stav, soubory = radek.rstrip("\n").split("\t")
+    vystup_uctu.append({"account": ucet, "state": stav})
+    if stav != "ok":
+        continue
+    host = ucet.split("/")[0]
+    n = 1
+    while os.path.exists("%s.%d" % (soubory, n)):
+        try:
+            stranka = json.load(open("%s.%d" % (soubory, n), encoding="utf-8"))
+        except ValueError:
+            stranka = []
+        n += 1
+        for r in stranka if isinstance(stranka, list) else []:
+            jmeno = r.get("full_name") or ""
+            klic = (host + "/" + jmeno).lower()
+            if not jmeno or klic in videno:
+                continue
+            videno.add(klic)
+            mistne = na_disku.get(klic)
+            repa.append({
+                "fullName": jmeno, "host": host, "owner": (r.get("owner") or {}).get("login") or jmeno.split("/")[0],
+                "name": r.get("name") or jmeno.split("/")[-1], "account": ucet,
+                "private": bool(r.get("private")), "archived": bool(r.get("archived")), "fork": bool(r.get("fork")),
+                "pushedAt": r.get("pushed_at"), "description": r.get("description"),
+                "webUrl": r.get("html_url"), "sizeKB": r.get("size"),
+                "localPath": mistne[0] if mistne else None, "localState": mistne[1] if mistne else None})
+repa.sort(key=lambda r: r["pushedAt"] or "", reverse=True)
+json.dump({"accounts": vystup_uctu, "repos": repa}, sys.stdout, ensure_ascii=False)
+print()
+'
+
+cmd_repozitare() {
+  local a json=0
+  for a in "$@"; do case "$a" in --json) json=1;; *) die "$(t "neznámý přepínač $a" "unknown option $a")";; esac; done
+  command -v python3 >/dev/null 2>&1 || die "$(t "chybí python3" "python3 is missing")"
+  local w p ced url stav host login rc n=0
+  w=$(mktemp -d "${TMPDIR:-/tmp}/dormant-repa.XXXXXX") || die "$(t "nejde vytvořit dočasná složka" "can't create a temporary folder")"
+  : > "$w/ucty"; : > "$w/mistni"
+  # co už je na disku (i spící projekty, adresa z cedulky)
+  while IFS= read -r p; do
+    if ced=$(cedulka "$p"); then url=$(meta_get "$ced" URL); stav=asleep
+    else url=$(git -C "$p" remote get-url "$(git -C "$p" remote 2>/dev/null | head -1)" 2>/dev/null); stav=active; fi
+    rozeber_url "$url" && printf '%s\t%s\t%s\n' "$(male "$U_HOST/$U_REPO")" "$p" "$stav" >> "$w/mistni"
+  done < <(all_projects)
+  if [ -f "$UCTY" ]; then
+    while IFS=$'\t' read -r host login stav _; do
+      [ -n "$host" ] && [ -n "$login" ] || continue
+      n=$((n + 1)); host=$(male "$host")
+      api_stranky "$host/$login" '/user/repos?per_page=100&sort=pushed&affiliation=owner,collaborator,organization_member' "$w/$n" < /dev/null; rc=$?
+      case $rc in 0) stav=ok;; 1|3) stav=login_required;; 4) stav=rate_limited;; 5) stav=no_token;; *) stav=offline;; esac
+      printf '%s\t%s\t%s\n' "$host/$login" "$stav" "$w/$n" >> "$w/ucty"
+    done < "$UCTY"
+  fi
+  python3 -I -c "$REPOZITARE_PY" "$w/ucty" "$w/mistni" > "$w/vystup"; rc=$?
+  if [ $rc = 0 ] && [ "$json" = 1 ]; then cat "$w/vystup"
+  elif [ $rc = 0 ]; then
+    python3 -I -c 'import json,sys
+d = json.load(open(sys.argv[1]))
+en = sys.argv[2] == "en"
+for u in d["accounts"]:
+    if u["state"] != "ok": print(("⚠️  account %s: %s" if en else "⚠️  účet %s: %s") % (u["account"], u["state"]))
+for r in d["repos"]:
+    if r["archived"]: continue
+    kde = ("💤 " if r["localState"] == "asleep" else "✅ ") + r["localPath"] if r["localPath"] else "—"
+    druh = ("private" if en else "soukromé") if r["private"] else ("public" if en else "veřejné")
+    print("%-40s %-9s %s" % (r["fullName"], druh, kde))
+if not d["accounts"]: print("No GitHub account is connected." if en else "Žádný GitHub účet není připojený.")' "$w/vystup" "$JAZYK"
+  fi
+  rm -rf "$w"
+  return $rc
+}
+
+cmd_naklonuj() {
+  local repo="" slozka="" host=github.com
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --slozka) slozka=${2:-}; shift;;
+      --hostitel) host=$(male "${2:-}"); shift;;
+      -*) die "$(t "neznámý přepínač $1" "unknown option $1")";;
+      *) repo=$1;;
+    esac
+    shift
+  done
+  case "$repo" in
+    */*/*|/*|*/|"") die "$(t "použití: dormant naklonuj <vlastník/repo> [--slozka cesta] [--hostitel H]" "usage: dormant naklonuj <owner/repo> [--slozka path] [--hostitel H]")";;
+    */*) ;;
+    *) die "$(t "použití: dormant naklonuj <vlastník/repo> [--slozka cesta] [--hostitel H]" "usage: dormant naklonuj <owner/repo> [--slozka path] [--hostitel H]")";;
+  esac
+  case "$repo" in *[!A-Za-z0-9._/-]*|.*|*/.*) die "$(t "neplatný název repozitáře: $repo" "invalid repository name: $repo")";; esac
+  if [ -z "$slozka" ]; then
+    local prvni; for prvni in $ROOTS; do break; done
+    [ -n "${prvni:-}" ] || die "$(t "v nastavení není žádná složka s projekty (ROOTS)" "no projects folder is set (ROOTS)")"
+    slozka="$prvni/${repo#*/}"
+  fi
+  case "$slozka" in /*) ;; *) slozka="$PWD/$slozka";; esac
+  [ ! -e "$slozka" ] && [ ! -L "$slozka" ] || die "$(t "složka $slozka už existuje — nic jsem nepřepsal (zvol jinou přes --slozka)" "folder $slozka already exists — nothing was overwritten (choose another one with --slozka)")"
+  mkdir -p "$(dirname "$slozka")" || die "$(t "nejde vytvořit $(dirname "$slozka")" "can't create $(dirname "$slozka")")"
+  local url
+  url="$(schema_hostitele "$host")://$host/$repo.git"
+  priprav_pristup "$slozka" "$url" || VZD=()
+  say "⬇️  $(t "Stahuji $host/$repo do ${slozka}…" "Downloading $host/$repo to ${slozka}…")"
+  local chyby; chyby=$(mktemp "${TMPDIR:-/tmp}/dormant-klon.XXXXXX") || die "$(t "nejde vytvořit dočasný soubor" "can't create a temporary file")"
+  if ! gvzd clone --quiet "$url" "$slozka" 2>"$chyby" < /dev/null; then
+    local e; e=$(grep -v '^[[:space:]]*$' "$chyby" | tail -1); rm -f "$chyby"
+    [ -e "$slozka" ] && rm -rf "$slozka"
+    die "$(t "naklonování selhalo: ${e:-neznámá chyba}" "cloning failed: ${e:-unknown error}")"
+  fi
+  rm -f "$chyby"
+  slozka=$(abspath "$slozka")
+  [ -n "${PRISTUP_UCET:-}" ] && prirad "$slozka" "$PRISTUP_UCET"
+  log "naklonováno $host/$repo do $slozka"
+  say "✅ $(t "Staženo: $slozka" "Downloaded: $slozka")"
+}
+
+# JSON plánu (uspi --zkouska --json). Volá se s WORK z kontroly.
+plan_json() { # cesta jde(true/false)
+  local d=$1 kb_keep=$(( ${KB_TOTAL:-0} - ${KB_REGEN:-0} )) b f=1
+  printf '{"name":%s,"path":%s,"canSleep":%s,"url":%s,"branch":%s,' \
+    "$(json_str "$(basename "$d")")" "$(json_str "$d")" "$2" \
+    "$( [ -n "${URL:-}" ] && json_str "$URL" || echo null)" "$( [ -n "${VETEV:-}" ] && json_str "$VETEV" || echo null)"
+  printf '"sizeKB":%s,"regenKB":%s,"gitKB":%s,"localKB":%s,"localItems":%s,"quarantineDays":%s,"keys":%s,' \
+    "$(json_num "${KB_TOTAL:-}")" "$(json_num "${KB_REGEN:-}")" \
+    "$( [ -n "${KB_TOTAL:-}" ] && echo $((kb_keep - KB_PRECIOUS)) || echo null)" \
+    "$(json_num "${KB_PRECIOUS:-}")" "$(json_num "${N_PRECIOUS:-}")" "$QUARANTINE_DAYS" \
+    "$( [ -n "${WORK:-}" ] && [ -f "$WORK/precious.lst" ] && list_keys "$d" | json_pole || echo '[]')"
+  printf '"blockers":[%s],"push":' "$BLOKACE_JSON"
+  if [ ${#ODESLAT[@]} -gt 0 ]; then
+    printf '{"branches":['
+    for b in $NEPUSHNUTE_VETVE; do
+      [ $f = 1 ] || printf ','; f=0
+      printf '{"name":%s,"commits":%s,"subjects":%s}' "$(json_str "$b")" \
+        "$(git -C "$d" rev-list --count "refs/heads/$b" --not --remotes="$REMOTE")" \
+        "$(git -C "$d" log --format='%h %s' -10 "refs/heads/$b" --not --remotes="$REMOTE" | json_pole)"
+    done
+    printf '],"tags":%s,"backupBranch":%s,"backupFiles":%s}' \
+      "$(printf '%s\n' $NEPUSHNUTE_TAGY | json_pole)" \
+      "$( [ -n "$ZALOHA_VETEV" ] && json_str "$ZALOHA_VETEV" || echo null)" \
+      "$( [ -n "$ZALOHA_STROM" ] && git -C "$d" diff --name-status HEAD "$ZALOHA_STROM" | tr '\t' ' ' | json_pole || echo '[]')"
+  else
+    printf 'null'
+  fi
+  printf '}\n'
+}
+
+# ---------- AI shrnutí ----------
+ai_context() { # podklady pro model: commity, měněné soubory, TASKS/TODO/CLAUDE/README
+  local d=$1 f ukoly=""
+  echo "$(t Projekt Project): $(basename "$d")"
+  echo "GitHub: $(git -C "$d" remote get-url "$(git -C "$d" remote | head -1)" 2>/dev/null)"
+  echo "$(t Větev Branch): $(git -C "$d" symbolic-ref --quiet --short HEAD 2>/dev/null)"
+  echo; echo "## $(t "Poslední commity (nejnovější nahoře)" "Recent commits (newest first)")"
+  git -C "$d" log -20 --date=short --format='%ad %s' 2>/dev/null
+  echo; echo "## $(t "Nejčastěji měněné soubory v posledních commitech (jen pro představu, nejsou to úkoly)" "Most frequently changed files in recent commits (for context only, not tasks)")"
+  git -C "$d" log -10 --name-only --format='' 2>/dev/null | grep -v '^$' | sort | uniq -c | sort -rn | head -12
+  # Úkoly napřed. Bez nich to podklady řeknou výslovně, jinak si model „rozdělanou práci“
+  # vymyslí ze seznamu funkcí v README.
+  for f in TASKS.md TODO.md; do
+    [ -f "$d/$f" ] || continue
+    ukoly=1
+    echo; echo "## $f"; head -c 3000 "$d/$f"; echo
+  done
+  if [ -z "$ukoly" ]; then
+    echo; echo "## TASKS/TODO"; t "Projekt nemá TASKS.md ani TODO.md." "The project has no TASKS.md or TODO.md."
+  fi
+  if [ -f "$d/CLAUDE.md" ]; then
+    echo; echo "## CLAUDE.md ($(t "popis projektu; rozdělané je jen to, co tu výslovně stojí jako nedokončené" "project description; only what it explicitly calls unfinished is open work"))"
+    head -c 2000 "$d/CLAUDE.md"; echo
+  fi
+  if [ -f "$d/README.md" ]; then
+    echo; echo "## README.md ($(t "popis projektu, ne seznam úkolů" "project description, not a task list"))"
+    head -c 2000 "$d/README.md"; echo
+  fi
+}
+
+# Výběr modelu „automaticky“ (pro shrnutí i pro `dormant modely`): nainstalovaný doporučený
+# model, jinak první, který zabere nejvýš polovinu paměti Macu (větší swapuje a načítá se
+# minuty), jinak nejmenší. Embedding modely ("embed" v názvu, rodina *bert) shrnutí neumí.
+VYBER_PY='
+GB = 1024 ** 3
+
+def vhodne(tags):
+    def embedding(m):
+        rodiny = (m.get("details") or {}).get("families") or []
+        return "embed" in m["name"] or any("bert" in r for r in rodiny)
+    return [m for m in tags.get("models", []) if not embedding(m)]
+
+def vejde(m, ram):
+    return not ram or m.get("size", 0) <= ram * 0.5
+
+def doporucene(ram):
+    # Zkoušené na shrnutí česky i anglicky.
+    if not ram or ram < 12 * GB:
+        return ["gemma3:4b", "llama3.2:3b"]
+    if ram < 24 * GB:
+        return ["gemma3:4b", "qwen2.5:7b"]
+    return ["gemma3:12b", "qwen2.5:14b"]
+
+def vyber(ms, ram):
+    if not ms:
+        return None
+    for jmeno in doporucene(ram):
+        for m in ms:
+            if m["name"] == jmeno and vejde(m, ram):
+                return jmeno
+    ok = [m for m in ms if vejde(m, ram)]
+    return (ok[0] if ok else min(ms, key=lambda m: m.get("size", 0)))["name"]
+'
+
+# Paměť Macu v bajtech (prázdné, když nejde zjistit). Testy ji smí podstrčit.
+ram_bajty() {
+  if [ "${DORMANT_TEST:-}" = 1 ] && [ -n "${DORMANT_TEST_RAM:-}" ]; then echo "$DORMANT_TEST_RAM"; return; fi
+  sysctl -n hw.memsize 2>/dev/null && return
+  awk '/^MemTotal:/ { print $2 * 1024; exit }' /proc/meminfo 2>/dev/null
+}
+
+AI_PY='
+import json, os, re, sys, urllib.request
+url = os.environ["OLLAMA_URL"].rstrip("/")
+model = os.environ.get("OLLAMA_MODEL", "")
+op = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+ctx = sys.stdin.read()[:10000]   # i s výstupem se vejde do num_ctx 4096
+en = os.environ.get("DORMANT_JAZYK") == "en"
+prompt = ("Jsi asistent vývojáře. Z podkladů níže napiš krátkou poznámku v češtině, která mu "
+  "za několik měsíců připomene, kde na projektu skončil. Markdown, nejvýš 15 řádků, žádný nadpis. "
+  "Použij přesně tyto tučné části: **Stav** (1–2 věty), **Poslední práce** (nejvýš 5 odrážek, shrň "
+  "commity vlastními slovy, neopisuj je), **Rozdělané a další kroky** (odrážky jen z TASKS.md, TODO.md a z toho, "
+  "co CLAUDE.md výslovně označuje jako nedokončené; když nic takového není, celou tuhle část i s nadpisem "
+  "vynech — commity jsou hotová práce). README a seznam souborů popisují projekt, nejsou to úkoly. "
+  "Začni rovnou částí **Stav**, bez oslovení a úvodu. "
+  "Nic si nevymýšlej; co v podkladech není, vynech.\n\n--- PODKLADY ---\n" + ctx)
+if en:
+    prompt = ("You are a developer assistant. From the material below, write a short note in English that will "
+      "remind the developer in a few months where they left off on the project. Markdown, at most 15 lines, no heading. "
+      "Use exactly these bold parts: **Status** (1-2 sentences), **Recent work** (at most 5 bullets, summarise "
+      "the commits in your own words, do not copy them), **Unfinished and next steps** (bullets only from TASKS.md, "
+      "TODO.md and what CLAUDE.md explicitly calls unfinished; if there is nothing like that, leave out this whole part "
+      "including its heading — commits are finished work). README and the file list describe the project, they are not tasks. "
+      "Start directly with **Status**, no greeting or introduction. "
+      "Do not make anything up; leave out what is not in the material.\n\n--- MATERIAL ---\n" + ctx)
+try:
+    if not model:
+        tags = json.load(op.open(url + "/api/tags", timeout=5))
+        model = vyber(vhodne(tags), int(os.environ.get("RAM_BYTES") or 0))
+        if not model:
+            sys.exit("no model in Ollama" if en else "v Ollamě není žádný model")
+    # Bez num_predict malé modely občas píšou dokola, dokud nevyprší AI_TIMEOUT.
+    body = json.dumps({"model": model, "prompt": prompt, "stream": False,
+                       "options": {"temperature": 0.2,
+                                   "num_predict": int(os.environ.get("AI_MAX_TOKENS") or 400),
+                                   "num_ctx": 4096}}).encode()
+    req = urllib.request.Request(url + "/api/generate", data=body,
+                                 headers={"Content-Type": "application/json"})
+    odp = json.load(op.open(req, timeout=int(os.environ.get("AI_TIMEOUT", "180"))))
+    out = re.sub(r"<think>.*?</think>", "", odp.get("response", ""), flags=re.S).strip()
+    zacatek = out.find("**")         # úvod typu „Dobře, tady je poznámka:“ pryč
+    if zacatek > 0:
+        out = out[zacatek:]
+    if odp.get("done_reason") == "length" and "\n" in out:
+        out = out[:out.rfind("\n")]   # useknutý poslední řádek pryč
+    out = out.strip()
+    # Bez TASKS, TODO i CLAUDE.md nemá model rozdělanou práci odkud vzít: co napsal, je výmysl.
+    if os.environ.get("AI_BEZ_UKOLU") == "1":
+        out = re.sub(r"\n\s*\*\*(Rozdělané|Unfinished)[^\n]*(\n(?!\s*\*\*)[^\n]*)*", "", out).strip()
+    # Nejvýš 5 odrážek v každé části: malé modely jinak opíšou všechny commity.
+    radky, odrazek = [], 0
+    for r in out.split("\n"):
+        if re.match(r"\s*\*\*", r):
+            odrazek = 0
+        elif re.match(r"\s*[-*•] ", r):
+            odrazek += 1
+            if odrazek > 5:
+                continue
+        radky.append(r)
+    out = "\n".join(radky).strip()
+    # Tučný nadpis, pod kterým už nic není (model část vynechal jen napůl), pryč.
+    while re.search(r"\n\s*\*\*[^*\n]+\*\*:?\s*$", out):
+        out = re.sub(r"\n\s*\*\*[^*\n]+\*\*:?\s*$", "", out).strip()
+    if not out:
+        sys.exit("the model returned an empty answer" if en else "model vrátil prázdnou odpověď")
+    print(out)
+    print(("\n_Summary: " + model + " (locally via Ollama)_") if en else ("\n_Shrnutí: " + model + " (lokálně přes Ollamu)_"))
+except SystemExit:
+    raise
+except Exception as e:
+    sys.exit(("Ollama is not reachable: " if en else "Ollama není dostupná: ") + str(e))
+'
+
+# Stav Ollamy a seznam modelů pro aplikaci. Pravidla jsou tady, ne v aplikaci:
+# modely s "embed" v názvu se přeskakují a „automaticky“ znamená první z nich.
+MODELY_PY='
+import json, os, sys, urllib.request
+url = os.environ["OLLAMA_URL"].rstrip("/")
+op = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+try:
+    limit = float(os.environ.get("OLLAMA_PROBE_TIMEOUT", "2"))
+    tags = json.load(op.open(url + "/api/tags", timeout=limit))
+except Exception as e:
+    ram = int(os.environ.get("RAM_BYTES") or 0)
+    print(json.dumps({"url": url, "running": False, "models": [], "error": str(e),
+                      "memoryGB": round(ram / GB, 1) if ram else None, "auto": None, "recommended": doporucene(ram), "modelInfo": []},
+                     ensure_ascii=False))
+    sys.exit(0)
+ram = int(os.environ.get("RAM_BYTES") or 0)
+ms = vhodne(tags)
+print(json.dumps({"url": url, "running": True, "models": [m["name"] for m in ms], "error": None,
+                  "memoryGB": round(ram / GB, 1) if ram else None,
+                  "auto": vyber(ms, ram),
+                  "recommended": doporucene(ram),
+                  "modelInfo": [{"name": m["name"], "sizeGB": round(m.get("size", 0) / GB, 1),
+                                 "fits": vejde(m, ram)} for m in ms]},
+                 ensure_ascii=False))
+'
+
+# Stav Ollamy a modely jako JSON. Nikdy neselže — když Ollama neběží,
+# vrátí "running": false s popisem, aby to aplikace mohla ukázat.
+cmd_modely() {
+  if ! command -v python3 >/dev/null 2>&1; then
+    printf '{"url":%s,"running":false,"models":[],"error":%s,"memoryGB":null,"auto":null,"recommended":[],"modelInfo":[]}\n' \
+      "$(json_str "$OLLAMA_URL")" "$(json_str "$(t "chybí python3" "python3 is missing")")"
+    return 0
+  fi
+  OLLAMA_URL="$OLLAMA_URL" OLLAMA_PROBE_TIMEOUT="${OLLAMA_PROBE_TIMEOUT:-2}" RAM_BYTES="$(ram_bajty)" \
+    python3 -I -c "$VYBER_PY$MODELY_PY"
+}
+
+# Napíše shrnutí do souboru $2. Vrací nenulu, když AI není k dispozici (uspání tím neselže).
+ai_summary() {
+  local d=$1 out=$2
+  [ "$AI_SUMMARY" = "1" ] || return 1
+  command -v python3 >/dev/null 2>&1 || { AI_ERR=$(t "chybí python3" "python3 is missing"); return 1; }
+  local bez=1 f
+  for f in TASKS.md TODO.md CLAUDE.md; do [ -f "$d/$f" ] && bez=0; done
+  AI_ERR=$(ai_context "$d" | AI_BEZ_UKOLU="$bez" DORMANT_JAZYK="$JAZYK" OLLAMA_URL="$OLLAMA_URL" OLLAMA_MODEL="$OLLAMA_MODEL" AI_TIMEOUT="$AI_TIMEOUT" AI_MAX_TOKENS="$AI_MAX_TOKENS" \
+    RAM_BYTES="$(ram_bajty)" python3 -I -c "$VYBER_PY$AI_PY" 2>&1 >"$out") || { rm -f "$out"; return 1; }
+  [ -s "$out" ]
+}
+
+obsidian_note() { # $1 meta, $2 shrnutí (může chybět)
+  [ -n "$OBSIDIAN_DIR" ] || return 0
+  local meta=$1 sum=$2 name
+  name=$(meta_get "$meta" PROJEKT)
+  mkdir -p "$OBSIDIAN_DIR" 2>/dev/null || return 0
+  {
+    echo "---"
+    echo "projekt: $name"
+    echo "github: $(meta_get "$meta" URL)"
+    echo "$(t "stav: spí" "status: asleep")"
+    echo "uspano: $(date -d "@$(meta_get "$meta" USPANO)" +%Y-%m-%d 2>/dev/null || date -r "$(meta_get "$meta" USPANO)" +%Y-%m-%d)"
+    echo "slozka: $(meta_get "$meta" CESTA)"
+    echo "tags: [dormant]"
+    echo "---"
+    echo "# 💤 $name"
+    echo
+    if [ -s "$sum" ]; then cat "$sum"; else echo "_$(t "Shrnutí není k dispozici." "No summary available.")_"; fi
+    echo
+    echo "$(t "Probudit: \`dormant probud $name\` nebo dvojklik na Probudit.command ve složce projektu." "Wake: \`dormant probud $name\` or double-click Probudit.command in the project folder.")"
+  } > "$OBSIDIAN_DIR/$name.md"
+}
+
+obsidian_woken() {
+  [ -n "$OBSIDIAN_DIR" ] && [ -f "$OBSIDIAN_DIR/$1.md" ] || return 0
+  local f="$OBSIDIAN_DIR/$1.md"
+  awk -v d="$(date +%Y-%m-%d)" '/^stav: spí$/{print "stav: probuzen"; print "probuzeno: " d; next} /^status: asleep$/{print "status: awake"; print "woken: " d; next} {print}' "$f" > "$f.tmp" && mv "$f.tmp" "$f"
+}
+
+# ---------- uspání ----------
+uspi_jeden() {
+  local arg=$1 d name id vault keys kb_free
+  d=$(resolve_project "$arg") || { warn "$(t "projekt '$arg' nenalezen" "project '$arg' not found")"; return 1; }
+  name=$(basename "$d")
+  if spi "$d"; then
+    say "$(t "💤 $name už spí." "💤 $name is already asleep.")"
+    [ "${JSON:-0}" = 1 ] && printf '{"name":%s,"path":%s,"canSleep":false,"asleep":true,"blockers":[],"push":null}\n' \
+      "$(json_str "$name")" "$(json_str "$d")" >&3
+    return 0
+  fi
+
+  ODESLAT=(); TIPY=(); ZALOHA_VETEV=""; ZALOHA_STROM=""; ZALOHA_COMMIT=""
+  if ! kontrola "$d"; then
+    if ! jde_vyresit || ! priprav_odeslani "$d"; then
+      print_blockers "$d"
+      [ "${JSON:-0}" = 1 ] && plan_json "$d" false >&3
+      cleanup_work; return 2
+    fi
+    say "$(t "⬆️  Na GitHub ($URL) odejde:" "⬆️  Going to GitHub ($URL):")"
+    printf '%s' "$PLAN_ODESLANI"
+    if [ "${DRY:-0}" = 1 ]; then
+      say "$(t "   (zkouška — nic jsem neposlal ani nezměnil)" "   (dry run — nothing was sent or changed)")"
+      [ "${JSON:-0}" = 1 ] && plan_json "$d" true >&3
+      cleanup_work; return 0
+    fi
+    if [ "${YES:-0}" != 1 ]; then
+      printf '   %s ' "$(t "Poslat na GitHub a uspat? [a/N]" "Push to GitHub and sleep? [y/N]")"
+      local odp; read -r odp
+      case "$odp" in a|A|ano|y|Y|yes) YES=1;; *) say "   $(t "Nic jsem neposlal ani nezměnil." "Nothing was sent or changed.")"; cleanup_work; return 0;; esac
+    fi
+    local rc_push=0
+    odesli "$d" || rc_push=$?
+    if [ $rc_push != 0 ]; then print_blockers "$d"; cleanup_work; return $rc_push; fi
+    log "pushnuto $d: ${ODESLAT[*]}"
+    say "$(t "⬆️  Pushnuto.${ZALOHA_VETEV:+ Rozdělaná práce je ve větvi $ZALOHA_VETEV.}" "⬆️  Pushed.${ZALOHA_VETEV:+ Work in progress is in branch $ZALOHA_VETEV.}")"
+    # znovu celá kontrola: GitHub teď musí mít všechno
+    cleanup_work
+    if ! kontrola "$d"; then print_blockers "$d"; cleanup_work; return 2; fi
+  fi
+  if [ "${JSON:-0}" = 1 ]; then plan_json "$d" true >&3; fi
+
+  keys=$(list_keys "$d")
+  local kb_keep=$((KB_TOTAL - KB_REGEN))
+  say "$(t "📦 $name  ($URL${VETEV:+, větev $VETEV})" "📦 $name  ($URL${VETEV:+, branch $VETEV})")"
+  say "$(t "   celkem na disku:      $(hsize "$KB_TOTAL")" "   total on disk:        $(hsize "$KB_TOTAL")")"
+  say "$(t "   build/závislosti:     $(hsize "$KB_REGEN")  → smažu hned" "   build/dependencies:   $(hsize "$KB_REGEN")  → deleted right away")"
+  say "$(t "   kód + .git:           $(hsize "$((kb_keep - KB_PRECIOUS))")  → je na GitHubu" "   code + .git:          $(hsize "$((kb_keep - KB_PRECIOUS))")  → is on GitHub")"
+  say "$(t "   lokální soubory:      $N_PRECIOUS položek, $(hsize "$KB_PRECIOUS")  → do trezoru" "   local files:          $N_PRECIOUS items, $(hsize "$KB_PRECIOUS")  → to the vault")"
+  if [ -n "$keys" ]; then
+    say "$(t "   🔑 klíče/tajemství v trezoru:" "   🔑 keys/secrets in the vault:")"
+    printf '%s\n' "$keys" | sed 's/^/      /'
+  fi
+  if [ "$QUARANTINE_DAYS" -gt 0 ]; then
+    say "$(t "   karanténa: $QUARANTINE_DAYS dní (do té doby probuzení okamžitě a bez internetu)" "   quarantine: $QUARANTINE_DAYS days (until then, waking is instant and works offline)")"
+  fi
+
+  if [ "${DRY:-0}" = "1" ]; then say "   $(t "(zkouška — nic jsem nezměnil)" "(dry run — nothing was changed)")"; cleanup_work; return 0; fi
+  if [ "${YES:-0}" != "1" ]; then
+    printf '   %s ' "$(t "Uspat? [a/N]" "Sleep? [y/N]")"
+    local ans; read -r ans
+    case "$ans" in a|A|ano|y|Y|yes) ;; *) say "   $(t "Nic jsem nezměnil." "Nothing was changed.")"; cleanup_work; return 0;; esac
+  fi
+
+  id="${name}_$(date +%Y%m%d-%H%M%S)"
+  vault="$TREZOR/$id"
+  mkdir -p "$vault/git" || { cleanup_work; die "$(t "nejde vytvořit trezor $vault" "can't create the vault $vault")"; }
+  chmod 700 "$DORMANT_HOME" "$TREZOR" "$vault"
+
+  # 1) zálohovat lokální soubory mimo git
+  local n_src=0 n_tar=0
+  if [ "$N_PRECIOUS" -gt 0 ]; then
+    if ! (cd "$d" && tar --null -T "$WORK/precious.lst" -czf "$vault/mistni-soubory.tar.gz"); then
+      cleanup_work; die "$(t "záloha lokálních souborů selhala — nic jsem nesmazal" "backing up local files failed — nothing was deleted")"
+    fi
+    n_src=$(tr '\0' '\n' < "$WORK/precious.lst" | while IFS= read -r e; do find "$d/$e" \( -type f -o -type l \) 2>/dev/null; done | wc -l | tr -d ' ')
+    n_tar=$(tar -tzf "$vault/mistni-soubory.tar.gz" 2>/dev/null | grep -vc '/$')
+    if [ "$n_src" != "$n_tar" ]; then
+      cleanup_work; die "$(t "kontrola zálohy nesedí ($n_src souborů vs. $n_tar v archivu) — nic jsem nesmazal" "the backup check doesn't match ($n_src files vs. $n_tar in the archive) — nothing was deleted")"
+    fi
+    chmod 600 "$vault/mistni-soubory.tar.gz"
+  fi
+  # git nastavení, hooky, lokální exclude
+  cp "$d/.git/config" "$vault/git/config" 2>/dev/null
+  [ -f "$d/.git/info/exclude" ] && cp "$d/.git/info/exclude" "$vault/git/exclude"
+  local h
+  for h in "$d"/.git/hooks/*; do
+    [ -f "$h" ] || continue
+    case "$h" in *.sample) continue;; esac
+    mkdir -p "$vault/git/hooks"; cp -p "$h" "$vault/git/hooks/"
+  done
+
+  local act; act=$(last_activity "$d")
+
+  # AI shrnutí „kde jsem skončil“ (nepovinné)
+  if ai_summary "$d" "$WORK/shrnuti.md"; then
+    cp "$WORK/shrnuti.md" "$vault/shrnuti.md"
+    say "$(t "   📝 shrnutí „kde jsem skončil“ připraveno" "   📝 “where I left off” summary ready")"
+  elif [ "$AI_SUMMARY" = "1" ]; then
+    say "$(t "   (bez AI shrnutí: ${AI_ERR:-neznámá chyba})" "   (no AI summary: ${AI_ERR:-unknown error})")"
+    log "bez AI shrnutí $d: ${AI_ERR:-neznámá chyba}"
+  fi
+
+  # 2) smazat build a závislosti
+  local e
+  while IFS= read -r -d '' e; do
+    case "$e" in ""|/*|*..*) continue;; esac
+    rm -rf "$d/${e%/}"
+  done < "$WORK/regen.lst"
+
+  # 3) metadata
+  local meta="$WORK/meta"
+  {
+    echo "DORMANT_VERSION=$DORMANT_VERSION"
+    echo "ID=$id"
+    echo "PROJEKT=$name"
+    echo "CESTA=$d"
+    echo "REMOTE=$REMOTE"
+    echo "URL=$URL"
+    echo "VETEV=$VETEV"
+    echo "COMMIT=$COMMIT"
+    echo "VETVE=$VETVE"
+    echo "SUBMODULY=$SUBMODULY"
+    echo "USPANO=$(now)"
+    echo "POSLEDNI_AKTIVITA=$act"
+    echo "TREZOR=$vault"
+    echo "ZALOHOVANO_SOUBORU=$n_tar"
+    echo "ZALOHA_VETEV=$ZALOHA_VETEV"
+    echo "VELIKOST_KB=$KB_TOTAL"
+    if [ "$QUARANTINE_DAYS" -gt 0 ]; then echo "KARANTENA=$KARANTENA/$id"; else echo "KARANTENA="; fi
+  } > "$meta"
+  cp "$meta" "$vault/dormant.info"
+  [ -n "$keys" ] && printf '%s\n' "$keys" > "$vault/klice.txt"
+
+  # 4) přesunout do karantény (nebo smazat) a nechat ve složce cedulku
+  if [ "$QUARANTINE_DAYS" -gt 0 ]; then
+    mkdir -p "$KARANTENA"; chmod 700 "$KARANTENA"
+    if ! mv "$d" "$KARANTENA/$id"; then cleanup_work; die "$(t "přesun do karantény selhal" "moving to quarantine failed")"; fi
+    cp "$meta" "$KARANTENA/$id.meta"
+  else
+    rm -rf "$d" || { cleanup_work; die "$(t "smazání selhalo" "deleting failed")"; }
+  fi
+  mkdir -p "$d"
+  cp "$meta" "$d/.dormant"
+  write_placeholder "$d" "$meta" "$WORK/shrnuti.md"
+  obsidian_note "$meta" "$WORK/shrnuti.md"
+
+  mkdir -p "$DORMANT_HOME"
+  printf '%s\tuspan\t%s\t%s\t%s\n' "$(now)" "$d" "$id" "$URL" >> "$REGISTR"
+  log "uspán $d ($id) ${AUTO:+[auto]}"
+  local freed=$((KB_REGEN))
+  if [ "$QUARANTINE_DAYS" -gt 0 ]; then
+    say "$(t "💤 $name uspán. Uvolněno hned $(hsize "$freed"), dalších $(hsize "$kb_keep") po $QUARANTINE_DAYS dnech karantény." "💤 $name is asleep. Freed $(hsize "$freed") now, another $(hsize "$kb_keep") after the $QUARANTINE_DAYS-day quarantine.")"
+  else
+    say "$(t "💤 $name uspán. Uvolněno $(hsize "$KB_TOTAL")." "💤 $name is asleep. Freed $(hsize "$KB_TOTAL").")"
+  fi
+  cleanup_work
+  return 0
+}
+
+write_placeholder() {
+  local d=$1 meta=$2 sum=${3:-} name url vetev usp kar
+  name=$(meta_get "$meta" PROJEKT); url=$(meta_get "$meta" URL); vetev=$(meta_get "$meta" VETEV)
+  usp=$(meta_get "$meta" USPANO); kar=$(meta_get "$meta" KARANTENA)
+  # Cedulka je vždy dvojjazyčná: složku může otevřít kdokoli (docs/EN-SPEC.md).
+  local z do_kar_cs="" do_kar_en=""
+  z=$(meta_get "$meta" ZALOHA_VETEV)
+  if [ -n "$kar" ]; then
+    do_kar_cs=$(JAZYK=cs fmt_date $((usp + QUARANTINE_DAYS * 86400)))
+    do_kar_en=$(JAZYK=en fmt_date $((usp + QUARANTINE_DAYS * 86400)))
+  fi
+  cat > "$d/DORMANT.md" <<EOF
+# 💤 $name spí · is asleep
+
+Tahle složka je rezervovaná pro projekt **$name**. Kód je na GitHubu,
+lokální soubory mimo git (.env, klíče, nastavení) jsou v trezoru.
+
+- GitHub: $url
+- Větev: ${vetev:-"(odpojený HEAD)"}
+- Uspáno: $(JAZYK=cs fmt_date "$usp")
+${z:+- Rozdělaná práce: větev \`$z\` na GitHubu}
+
+## Jak ho probudit
+
+- Ve Finderu dvakrát klikni na **Probudit.command**, nebo
+- v Terminálu: \`dormant probud $name\`
+
+Projekt se vrátí přesně sem, včetně lokálních souborů a git nastavení.
+${kar:+Do $do_kar_cs je v karanténě — probuzení je okamžité i bez internetu.}
+
+Do složky prosím nic neukládej, dokud projekt spí.
+
+---
+
+This folder is reserved for the project **$name**. The code is on GitHub,
+local files outside git (.env, keys, settings) are in the vault.
+
+- Branch: ${vetev:-"(detached HEAD)"}
+- Put to sleep: $(JAZYK=en fmt_date "$usp")
+${z:+- Work in progress: branch \`$z\` on GitHub}
+
+## How to wake it
+
+- In Finder, double-click **Probudit.command** (“wake”), or
+- in Terminal: \`dormant probud $name\`
+
+The project comes back exactly here, including local files and git settings.
+${kar:+Until $do_kar_en it is in quarantine — waking is instant and works offline.}
+
+Please don't save anything into this folder while the project is asleep.
+EOF
+  if [ -n "$sum" ] && [ -s "$sum" ]; then
+    { echo; echo "## $(t "Kde jsem skončil" "Where I left off")"; echo; cat "$sum"; } >> "$d/DORMANT.md"
+  fi
+  cat > "$d/Probudit.command" <<EOF
+#!/bin/zsh
+cd "\${0:A:h}" || exit 1
+prikaz="$DORMANT_BIN"
+[[ -x "\$prikaz" ]] || prikaz="\$HOME/.local/bin/dormant"
+"\$prikaz" probud .
+echo
+read -k1 "?Hotovo · Done. Stiskni libovolnou klávesu · Press any key…"
+EOF
+  chmod +x "$d/Probudit.command"
+  local a
+  for a in $AGENT_CEDULKY; do
+    cat > "$d/$a" <<EOF
+$AGENT_ZNACKA
+# $name is asleep (Dormant)
+
+This folder is only a placeholder. The project **$name** was put to sleep by Dormant
+to free disk space: the code is on GitHub ($url), local files outside git are in
+Dormant's vault. There is no source code here to read or change.
+
+- To work on it, wake it first: \`dormant probud "$d"\` (or double-click Probudit.command).
+  It comes back to this exact path with its local files and git settings.
+- Do not create, edit or delete files in this folder while the project is asleep;
+  Dormant refuses to wake a folder that contains other files.
+- Details for people: DORMANT.md.
+EOF
+  done
+}
+
+# Je soubor naše cedulka pro agenty (a ne soubor uživatele se stejným jménem)?
+agent_cedulka() { [ -f "$1" ] && [ "$(sed -n 1p "$1")" = "$AGENT_ZNACKA" ]; }
+
+# ---------- probuzení ----------
+probud_jeden() {
+  local arg=$1 d meta name url vetev commit vetve kar vault subm
+  d=$(resolve_project "$arg") || { warn "$(t "projekt '$arg' nenalezen" "project '$arg' not found")"; return 1; }
+  name=$(basename "$d")
+  meta=$(cedulka "$d") || { say "☀️  $(t "$name nespí." "$name is not asleep.")"; return 0; }
+  url=$(meta_get "$meta" URL); vetev=$(meta_get "$meta" VETEV); commit=$(meta_get "$meta" COMMIT)
+  vetve=$(meta_get "$meta" VETVE); kar=$(meta_cesta "$meta" KARANTENA); vault=$(meta_cesta "$meta" TREZOR)
+  subm=$(meta_get "$meta" SUBMODULY)
+  local zal; zal=$(meta_get "$meta" ZALOHA_VETEV)
+
+  # ve složce smí být jen cedulka
+  local f other=""
+  for f in "$d"/* "$d"/.[!.]* "$d"/..?*; do
+    [ -e "$f" ] || continue
+    case " $PLACEHOLDERS " in *" $(basename "$f") "*) continue;; esac
+    case " $AGENT_CEDULKY " in *" $(basename "$f") "*) agent_cedulka "$f" && continue;; esac
+    other="$other $(basename "$f")"
+  done
+  [ -n "$other" ] && die "$(t "ve složce $d jsou cizí soubory:$other — přesuň je jinam a zkus to znovu" "folder $d contains other files:$other — move them elsewhere and try again")"
+
+  remove_placeholder() {
+    local p
+    for p in $PLACEHOLDERS; do rm -f "${d:?}/${p:?}"; done
+    for p in $AGENT_CEDULKY; do agent_cedulka "$d/$p" && rm -f "${d:?}/${p:?}"; done
+    rmdir "$d"
+  }
+
+  if [ -n "$kar" ] && [ -d "$kar" ]; then
+    say "$(t "☀️  Probouzím $name z karantény…" "☀️  Waking $name from quarantine…")"
+    remove_placeholder || die "$(t "nejde uvolnit složku $d" "can't free up folder $d")"
+    mv "$kar" "$d" || die "$(t "přesun z karantény selhal (projekt je pořád v $kar)" "moving out of quarantine failed (the project is still in $kar)")"
+    rm -f "$kar.meta"
+    priprav_pristup_projektu "$d" "$(git -C "$d" remote | grep -x origin || git -C "$d" remote | head -1)" || VZD=()
+    gvzd -C "$d" fetch --quiet 2>/dev/null && {
+      local behind
+      behind=$(git -C "$d" rev-list --count HEAD..@{u} 2>/dev/null || echo 0)
+      [ "$behind" != "0" ] && say "   $(t "GitHub má $behind nových commitů" "GitHub has $behind new commit(s)") → git pull"
+    }
+  else
+    say "$(t "☀️  Probouzím $name z GitHubu…" "☀️  Waking $name from GitHub…")"
+    local tmp; tmp="$(dirname "$d")/.${name}.dormant-probouzeni"
+    [ -e "$tmp" ] && die "$(t "existuje rozdělané probouzení $tmp — smaž ho a zkus znovu" "an unfinished wake-up exists at $tmp — delete it and try again")"
+    # bez použitelného účtu zkusit, co má uživatel v gitu nastavené
+    priprav_pristup "$d" "$url" || { say "   ($PRISTUP_CHYBA — $(t "zkouším nastavení gitu" "trying your git settings"))"; VZD=(); }
+    local cargs=( clone --quiet )
+    [ "$subm" = "1" ] && cargs+=( --recurse-submodules )
+    if [ -n "$vetev" ]; then
+      gvzd "${cargs[@]}" --branch "$vetev" "$url" "$tmp" 2>/dev/null || { rm -rf "$tmp"; gvzd "${cargs[@]}" "$url" "$tmp"; } \
+        || { rm -rf "$tmp"; die "$(t "klonování selhalo — složka zůstává uspaná" "cloning failed — the folder stays asleep")"; }
+    else
+      gvzd "${cargs[@]}" "$url" "$tmp" || { rm -rf "$tmp"; die "$(t "klonování selhalo — složka zůstává uspaná" "cloning failed — the folder stays asleep")"; }
+      [ -n "$commit" ] && git -C "$tmp" checkout --quiet "$commit" 2>/dev/null
+    fi
+    # git nastavení a hooky
+    if [ -f "$vault/git/config" ]; then
+      cp "$tmp/.git/config" "$tmp/.git/config.po-klonu"
+      cp "$vault/git/config" "$tmp/.git/config"
+    fi
+    [ -f "$vault/git/exclude" ] && mkdir -p "$tmp/.git/info" && cp "$vault/git/exclude" "$tmp/.git/info/exclude"
+    [ -d "$vault/git/hooks" ] && cp -p "$vault/git/hooks/"* "$tmp/.git/hooks/" 2>/dev/null
+    # lokální větve
+    local b rem; rem=$(meta_get "$meta" REMOTE); rem=${rem:-origin}
+    for b in $vetve; do
+      [ "$b" = "$vetev" ] && continue
+      if git -C "$tmp" show-ref --verify --quiet "refs/remotes/$rem/$b"; then
+        git -C "$tmp" show-ref --verify --quiet "refs/heads/$b" || git -C "$tmp" branch --quiet --track "$b" "$rem/$b"
+      else
+        say "   $(t "větev '$b' už na GitHubu není (asi sloučená/smazaná)" "branch '$b' is no longer on GitHub (probably merged or deleted)")"
+      fi
+    done
+    # lokální soubory z trezoru (nepřepisují soubory z GitHubu)
+    if [ -f "$vault/mistni-soubory.tar.gz" ]; then
+      if tar --version 2>/dev/null | grep -q GNU; then
+        tar -xzf "$vault/mistni-soubory.tar.gz" -C "$tmp" --skip-old-files
+      else
+        tar -xzkf "$vault/mistni-soubory.tar.gz" -C "$tmp"
+      fi || warn "$(t "některé lokální soubory se nepodařilo vrátit — záloha zůstává v $vault" "some local files couldn't be restored — the backup stays in $vault")"
+    fi
+    local cur; cur=$(git -C "$tmp" rev-parse HEAD 2>/dev/null)
+    [ -n "$commit" ] && [ "$cur" != "$commit" ] && say "   $(t "GitHub je dál než při uspání (byl ${commit:0:7}, teď ${cur:0:7})" "GitHub has moved on since the project went to sleep (was ${commit:0:7}, now ${cur:0:7})")"
+    remove_placeholder || { die "$(t "nejde uvolnit složku $d (klon je v $tmp)" "can't free up folder $d (the clone is in $tmp)")"; }
+    mv "$tmp" "$d" || die "$(t "přesun selhal — klon je v $tmp" "moving failed — the clone is in $tmp")"
+  fi
+
+  local info
+  for info in "$vault/dormant.info" "$vault/spanek.info"; do
+    [ -f "$info" ] && { echo "PROBUZENO=$(now)" >> "$info"; break; }
+  done
+  printf '%s\tprobuzen\t%s\t%s\t%s\n' "$(now)" "$d" "$(basename "$vault")" "$url" >> "$REGISTR"
+  log "probuzen $d"
+  [ -f "$vault/klice.txt" ] && say "   🔑 $(t vráceno restored): $(tr '\n' ' ' < "$vault/klice.txt")"
+  if [ -n "$zal" ]; then
+    if [ -n "$kar" ] && [ "$(git -C "$d" status --porcelain 2>/dev/null | head -1)" ]; then
+      say "$(t "   📌 Rozdělaná práce je zpátky ve složce; kopie je i ve větvi $zal na GitHubu." "   📌 Work in progress is back in the folder; a copy is also in branch $zal on GitHub.")"
+    else
+      say "$(t "   📌 Rozdělaná práce je ve větvi $zal: git merge ${rem:-origin}/$zal nebo git cherry-pick ${rem:-origin}/$zal" "   📌 Work in progress is in branch $zal: git merge ${rem:-origin}/$zal or git cherry-pick ${rem:-origin}/$zal")"
+    fi
+  fi
+  say "$(t "✅ $name je zpět v $d" "✅ $name is back in $d")"
+  deps_hint "$d"
+  obsidian_woken "$name"
+  if [ -s "$vault/shrnuti.md" ]; then
+    say ""; say "📝 $(t "Kde jsi skončil:" "Where you left off:")"; sed 's/^/   /' "$vault/shrnuti.md"
+  fi
+}
+
+deps_hint() {
+  local d=$1 h=""
+  [ -f "$d/pubspec.yaml" ] && h="$h flutter pub get;"
+  if [ -f "$d/package.json" ]; then
+    if [ -f "$d/pnpm-lock.yaml" ]; then h="$h pnpm install;"
+    elif [ -f "$d/yarn.lock" ]; then h="$h yarn;"
+    else h="$h npm install;"; fi
+  fi
+  [ -f "$d/requirements.txt" ] && h="$h python3 -m venv .venv && .venv/bin/pip install -r requirements.txt;"
+  [ -f "$d/ios/Podfile" ] && [ ! -f "$d/pubspec.yaml" ] && h="$h (cd ios && pod install);"
+  [ -n "$h" ] && say "   $(t "Závislosti obnovíš:" "Restore dependencies:") cd \"$d\" &&${h%;}"
+}
+
+# ---------- převod spících složek z verze 1.1 ----------
+prevod_cedulky() {
+  local d=$1 sum
+  [ -f "$d/.spanek" ] && [ ! -e "$d/.git" ] || return 0
+  if [ ! -f "$d/.dormant" ]; then
+    cp "$d/.spanek" "$d/.dormant.nove" || return 1
+    [ "$DORMANT_HOME" != "$NOVA_SLOZKA" ] || prepis_slozku "$d/.dormant.nove" || return 1
+    mv "$d/.dormant.nove" "$d/.dormant" || return 1
+  fi
+  sum="$(meta_cesta "$d/.dormant" TREZOR)/shrnuti.md"
+  write_placeholder "$d" "$d/.dormant" "$sum" || return 1
+  # stará cedulka až nakonec — při přerušení se převod zopakuje
+  rm -f "$d/SPANEK.md" "$d/.spanek" "$d/.dormant.nove"
+}
+
+prevod_projektu() {
+  local p rc=0
+  while IFS= read -r p; do
+    [ -f "$p/.spanek" ] || continue
+    prevod_cedulky "$p" 2>/dev/null || { rc=1; warn "$(t "cedulku ve složce $p se nepodařilo převést (probudit ji jde dál)" "the placeholder in $p couldn't be converted (it can still be woken)")"; }
+  done < <( { all_projects; [ -f "$REGISTR" ] && awk -F'\t' '{print $3}' "$REGISTR"; } | sort -u)
+  return $rc
+}
+
+# Druhá půlka převodu: začala v prevod_slozky, která drží zámek.
+dokonci_prevod() {
+  [ "$PREVOD_PROJEKTU" = 1 ] || return 0
+  # co se nepovede (odpojený disk, práva), zkusí znovu denní automat
+  prevod_projektu
+  rm -f "$NOVA_SLOZKA/.prevod"
+  rm -rf "$PREVOD_ZAMEK"
+  log "převedeno z ~/.spanek (verze 1.1)"
+}
+
+# Převod proběhne při každém spuštění sám; tohle ho jen vynutí i pro spící složky,
+# které přibyly později, a řekne výsledek (volá to install.sh).
+cmd_prevod() {
+  if [ "$DORMANT_HOME" = "$STARA_SLOZKA" ]; then
+    say "$(t "Převod na ~/.dormant zatím neproběhl, data zůstávají v ~/.spanek." "The move to ~/.dormant hasn't happened yet, data stays in ~/.spanek.")"; return 1
+  fi
+  prevod_projektu || return 1
+  say "Data: $DORMANT_HOME"
+}
+
+# ---------- příkazy ----------
+cmd_uspi() {
+  DRY=0; YES=0; AUTO=""; PUSH=0; ZALOHA=0; JSON=0
+  local args=() a rc=0
+  for a in "$@"; do
+    case "$a" in
+      --zkouska|-n) DRY=1;;
+      --ano|-y) YES=1;;
+      --auto) AUTO=1; YES=1;;
+      --pushnout) PUSH=1;;
+      --zalozni-vetev) ZALOHA=1;;
+      --json) JSON=1;;
+      -*) die "$(t "neznámý přepínač $a" "unknown option $a")";;
+      *) args+=( "$a" );;
+    esac
+  done
+  [ ${#args[@]} -gt 0 ] || die "$(t "použití: dormant uspi <projekt>… [--zkouska] [--ano] [--pushnout] [--zalozni-vetev] [--json]" "usage: dormant uspi <project>… [--zkouska] [--ano] [--pushnout] [--zalozni-vetev] [--json]")"
+  # Automat nikdy nic nepushuje (GITHUB-SPEC 4.3).
+  if [ "$PUSH" = 1 ] || [ "$ZALOHA" = 1 ]; then
+    [ -z "$AUTO" ] && [ "${DORMANT_AUTOMAT:-0}" != 1 ] || die "$(t "--pushnout a --zalozni-vetev nejdou použít v automatu" "--pushnout and --zalozni-vetev can't be used by the scheduler")"
+  fi
+  if [ "$JSON" = 1 ]; then
+    [ "$DRY" = 1 ] && [ ${#args[@]} = 1 ] || die "$(t "--json jde jen se --zkouska a jedním projektem" "--json only works with --zkouska and a single project")"
+    uspi_jeden "${args[0]}" 3>&1 >/dev/null
+    return $?
+  fi
+  for a in "${args[@]}"; do uspi_jeden "$a" || rc=$?; done
+  return $rc
+}
+
+cmd_probud() {
+  [ $# -gt 0 ] || die "$(t "použití: dormant probud <projekt>…" "usage: dormant probud <project>…")"
+  local a rc=0
+  for a in "$@"; do ( probud_jeden "$a" ) || rc=$?; done
+  return $rc
+}
+
+cmd_kontrola() {
+  [ $# -gt 0 ] || set -- .
+  local a d
+  for a in "$@"; do
+    d=$(resolve_project "$a") || { warn "$(t "projekt '$a' nenalezen" "project '$a' not found")"; continue; }
+    if spi "$d"; then say "💤 $(t "$(basename "$d") spí." "$(basename "$d") is asleep.")"; continue; fi
+    if kontrola "$d"; then
+      local necinny; necinny=$(dny $(( ($(now) - $(last_activity "$d")) / 86400 )))
+      say "✅ $(t "$(basename "$d") jde bezpečně uspat. Neaktivní $necinny." "$(basename "$d") can be put to sleep safely. Inactive for $necinny.")"
+      local k; k=$(list_keys "$d"); [ -n "$k" ] && say "   🔑 $(t "do trezoru by šlo" "would go to the vault"): $(printf '%s' "$k" | tr '\n' ' ')"
+    else
+      print_blockers "$d"
+    fi
+    cleanup_work
+  done
+}
+
+json_str() { # bezpečný JSON řetězec
+  local v=${1-}
+  v=${v//\\/\\\\}; v=${v//\"/\\\"}; v=${v//$'\t'/\\t}; v=${v//$'\n'/\\n}
+  printf '"%s"' "$v"
+}
+json_pole() { # řádky ze stdin → JSON pole řetězců
+  local x f=1; printf '['
+  while IFS= read -r x; do [ -n "$x" ] || continue; [ $f = 1 ] || printf ','; f=0; json_str "$x"; done
+  printf ']'
+}
+json_num() { [ -n "${1-}" ] && printf '%s' "$1" || printf 'null'; }
+json_int() { # celé číslo, nebo null — ať se nerozbije JSON kvůli překlepu v configu
+  case "${1-}" in ''|*[!0-9]*) printf 'null';; *) printf '%s' "$1";; esac
+}
+
+# Strojově čitelný stav pro aplikaci v liště. Stabilní rozhraní — měň jen přidáváním polí.
+json_ucet() { local u; u=$(ucet_projektu "$1" "$2") && json_str "$u" || echo null; }
+
+cmd_stav_json() {
+  local fast=$1 p ced name t first=1 act age kb state url slept kar v sum soon puv kar_kb soucet=0
+  t=$(now)
+  printf '{"version":%s,"generatedAt":%s,' "$(json_str "$DORMANT_VERSION")" "$t"
+  printf '"settings":{"staleDays":%s,"warnDays":%s,"quarantineDays":%s,"aiSummary":%s,"roots":[' \
+    "$STALE_DAYS" "$WARN_DAYS" "$QUARANTINE_DAYS" "$( [ "$AI_SUMMARY" = 1 ] && echo true || echo false )"
+  local r rf=1; for r in $ROOTS; do [ $rf = 1 ] || printf ','; rf=0; json_str "$r"; done
+  printf '],"autoApply":%s,"notify":%s,"preciousMaxMB":%s,"ollamaUrl":%s,"ollamaModel":%s,"obsidianDir":%s,"exclude":[' \
+    "$( [ "$AUTO_APPLY" = 1 ] && echo true || echo false )" \
+    "$( [ "$NOTIFY" = 1 ] && echo true || echo false )" \
+    "$(json_int "$PRECIOUS_MAX_MB")" \
+    "$(json_str "$OLLAMA_URL")" "$(json_str "$OLLAMA_MODEL")" "$(json_str "$OBSIDIAN_DIR")"
+  local e ef=1; for e in $EXCLUDE; do [ $ef = 1 ] || printf ','; ef=0; json_str "$e"; done
+  printf '],"language":"%s","languageSetting":"%s"' "$JAZYK" "$(volba_jazyka)"
+  kar_kb=$( [ -d "$KARANTENA" ] && du_kb "$KARANTENA" || echo 0)
+  printf '},"quarantineKB":%s,"projects":[' "$kar_kb"
+  while IFS= read -r p; do
+    name=$(basename "$p")
+    [ $first = 1 ] || printf ','; first=0
+    if ced=$(cedulka "$p"); then
+      url=$(meta_get "$ced" URL); slept=$(meta_get "$ced" USPANO)
+      kar=$(meta_cesta "$ced" KARANTENA); v=$(meta_cesta "$ced" TREZOR)
+      sum=""; [ -s "$v/shrnuti.md" ] && sum="$v/shrnuti.md"
+      # velikost před uspáním (cedulky před 1.7 ji nemají)
+      puv=$(meta_get "$ced" VELIKOST_KB); case "$puv" in ''|*[!0-9]*) puv="";; *) soucet=$((soucet + puv));; esac
+      printf '{"name":%s,"path":%s,"state":"asleep","idleDays":null,"sleepsInDays":null,"sizeKB":%s,"originalKB":%s,"url":%s,"sleptAt":%s,"inQuarantine":%s,"quarantineUntil":%s,"summaryPath":%s,"protectedBy":null,"account":%s}' \
+        "$(json_str "$name")" "$(json_str "$p")" "$(du_kb "$p")" "$(json_num "$puv")" "$(json_str "$url")" "$(json_num "$slept")" \
+        "$( [ -n "$kar" ] && [ -d "$kar" ] && echo true || echo false )" \
+        "$( [ -n "$kar" ] && [ -d "$kar" ] && echo $((slept + QUARANTINE_DAYS * 86400)) || echo null )" \
+        "$( [ -n "$sum" ] && json_str "$sum" || echo null )" "$(json_ucet "$p" "$url")"
+    else
+      act=$(last_activity "$p"); age=$(( (t - act) / 86400 )); soon=""
+      local prot=""
+      if is_protected "$p"; then state=protected; prot=$PROTECTED_BY
+      elif [ "$age" -ge "$STALE_DAYS" ]; then state=stale; soon=0
+      elif [ "$age" -ge $((STALE_DAYS - WARN_DAYS)) ]; then state=soon; soon=$((STALE_DAYS - age))
+      else state=active; fi
+      url=$(git -C "$p" remote get-url "$(git -C "$p" remote 2>/dev/null | head -1)" 2>/dev/null)
+      if [ "$fast" = 1 ]; then kb=""; else kb=$(du_kb "$p"); fi
+      printf '{"name":%s,"path":%s,"state":"%s","idleDays":%s,"sleepsInDays":%s,"sizeKB":%s,"url":%s,"lastActivity":%s,"sleptAt":null,"inQuarantine":false,"quarantineUntil":null,"summaryPath":null,"protectedBy":%s,"account":%s}' \
+        "$(json_str "$name")" "$(json_str "$p")" "$state" "$age" "$(json_num "$soon")" "$(json_num "$kb")" \
+        "$( [ -n "$url" ] && json_str "$url" || echo null )" "$act" \
+        "$( [ -n "$prot" ] && json_str "$prot" || echo null )" "$(json_ucet "$p" "$url")"
+    fi
+  done < <(all_projects)
+  # Uvolněné místo: spící projekty před uspáním minus to, co ještě drží karanténa.
+  local volne=$((soucet - kar_kb)); [ "$volne" -lt 0 ] && volne=0
+  printf '],"freedKB":%s}\n' "$volne"
+}
+
+cmd_stav() {
+  local fast=0 json=0 a
+  for a in "$@"; do case "$a" in --rychle) fast=1;; --json) json=1;; esac; done
+  [ "$json" = 1 ] && { cmd_stav_json "$fast"; return; }
+  local p ced name state age size act t=$(now) total=0
+  printf '%-28s %-22s %-12s %s\n' "$(t PROJEKT PROJECT)" "$(t STAV STATUS)" "$(t NEČINNÝ IDLE)" "$(t VELIKOST SIZE)"
+  while IFS= read -r p; do
+    name=$(basename "$p")
+    if ced=$(cedulka "$p"); then
+      state="💤 $(t "spí od" "asleep since") $(fmt_date "$(meta_get "$ced" USPANO)" | cut -d' ' -f1-3)"
+      age="—"; size="—"
+    else
+      act=$(last_activity "$p"); age=$(( (t - act) / 86400 ))
+      if is_protected "$p"; then state="🛡  $(t chráněný protected)"
+      elif [ "$age" -ge "$STALE_DAYS" ]; then state="😴 $(t "k uspání" "ready to sleep")"
+      elif [ "$age" -ge $((STALE_DAYS - WARN_DAYS)) ]; then state="⏳ $(t "uspím za" "sleeps in") $(dny $((STALE_DAYS - age)))"
+      else state="☀️  $(t aktivní active)"; fi
+      age=$(dny "$age")
+      if [ "$fast" = 1 ]; then size=""; else local kb; kb=$(du_kb "$p"); total=$((total + kb)); size=$(hsize "$kb"); fi
+    fi
+    printf '%-28s %-22s %-12s %s\n' "$name" "$state" "$age" "$size"
+  done < <(all_projects)
+  [ "$fast" = 1 ] || say "$(t "Bdělé projekty zabírají celkem $(hsize "$total")." "Awake projects take $(hsize "$total") in total.")"
+  if [ -d "$KARANTENA" ]; then
+    local kk; kk=$(du_kb "$KARANTENA"); [ "$kk" -gt 4 ] && say "$(t "Karanténa: $(hsize "$kk") (smaže se automaticky po $QUARANTINE_DAYS dnech)." "Quarantine: $(hsize "$kk") (deleted automatically after $QUARANTINE_DAYS days).")"
+  fi
+}
+
+cmd_seznam() {
+  local p ced found=0
+  while IFS= read -r p; do
+    ced=$(cedulka "$p") || continue
+    found=1
+    printf '💤 %-26s %s  (%s)\n' "$(basename "$p")" "$(meta_get "$ced" URL)" "$(fmt_date "$(meta_get "$ced" USPANO)")"
+  done < <( { all_projects; [ -f "$REGISTR" ] && awk -F'\t' '{print $3}' "$REGISTR"; } | sort -u)
+  [ "$found" = 1 ] || say "$(t "Žádný projekt nespí." "No project is asleep.")"
+}
+
+cmd_chran() {
+  [ $# -gt 0 ] || set -- .
+  local a d; mkdir -p "$DORMANT_HOME"; touch "$CHRANENE"
+  for a in "$@"; do
+    d=$(resolve_project "$a") || { warn "$(t "projekt '$a' nenalezen" "project '$a' not found")"; continue; }
+    grep -Fxq "$d" "$CHRANENE" || printf '%s\n' "$d" >> "$CHRANENE"
+    say "$(t "🛡  $(basename "$d") se nikdy automaticky neuspí." "🛡  $(basename "$d") will never be put to sleep automatically.")"
+  done
+}
+
+cmd_odchran() {
+  [ $# -gt 0 ] || set -- .
+  local a d
+  [ -f "$CHRANENE" ] || return 0
+  for a in "$@"; do
+    d=$(resolve_project "$a") || { warn "$(t "projekt '$a' nenalezen" "project '$a' not found")"; continue; }
+    grep -Fxv "$d" "$CHRANENE" > "$CHRANENE.tmp"; mv "$CHRANENE.tmp" "$CHRANENE"
+    say "$(t "$(basename "$d") už není chráněný." "$(basename "$d") is no longer protected.")"
+    # Pozor na návratový kód: `[ … ] && …` jako poslední příkaz by z úspěšného
+    # odchran udělal kód 1 (aplikace by hlásila chybu).
+    if [ -f "$d/.dormant-keep" ]; then
+      say "$(t "   (pozor: v projektu je ještě soubor .dormant-keep)" "   (note: the project still has a .dormant-keep file)")"
+    elif [ -f "$d/.spanek-keep" ]; then
+      say "$(t "   (pozor: v projektu je ještě soubor .spanek-keep)" "   (note: the project still has a .spanek-keep file)")"
+    fi
+  done
+  return 0
+}
+
+cmd_auto() {
+  export DORMANT_AUTOMAT=1          # účty, které uživatel pro automat vypnul, se nepoužijí
+  local apply=0 a
+  for a in "$@"; do
+    case "$a" in --pushnout|--zalozni-vetev) die "$(t "automat nikdy nic nepushuje — $a v auto nejde použít" "the scheduler never pushes anything — $a can't be used with auto")";; esac
+  done
+  case "${1:-}" in
+    --apply) apply=1;;
+    --z-planovace) apply=$AUTO_APPLY;;
+  esac
+  mkdir -p "$DORMANT_HOME"
+  DORMANT_LOCK="$DORMANT_HOME/.zamek"
+  if ! mkdir "$DORMANT_LOCK" 2>/dev/null; then
+    if [ $(( $(now) - $(mtime "$DORMANT_LOCK") )) -gt 21600 ]; then rmdir "$DORMANT_LOCK"; mkdir "$DORMANT_LOCK"; else say "$(t "dormant auto už běží." "dormant auto is already running.")"; return 0; fi
+  fi
+  trap 'rmdir "$DORMANT_LOCK" 2>/dev/null' EXIT
+
+  # co po převodu ještě uspala stará verze 1.1
+  if [ "$apply" = 1 ]; then
+    [ "$DORMANT_HOME" = "$NOVA_SLOZKA" ] && prevod_metadat
+    prevod_projektu
+  fi
+
+  local t; t=$(now)
+  local uspano="" brzy="" nelze="" smazano="" m
+
+  # 1) vyčistit karanténu a staré zálohy
+  if [ -d "$KARANTENA" ]; then
+    for m in "$KARANTENA"/*.meta; do
+      [ -f "$m" ] || continue
+      local usp; usp=$(meta_get "$m" USPANO)
+      if [ $(( t - usp )) -ge $(( QUARANTINE_DAYS * 86400 )) ]; then
+        smazano="$smazano $(meta_get "$m" PROJEKT)"
+        if [ "$apply" = 1 ]; then
+          rm -rf "${m%.meta}" && rm -f "$m" && log "karanténa smazána ${m%.meta}"
+        fi
+      fi
+    done
+  fi
+  if [ -d "$TREZOR" ] && [ "$apply" = 1 ]; then
+    for m in "$TREZOR"/*/dormant.info "$TREZOR"/*/spanek.info; do
+      [ -f "$m" ] || continue
+      local pr; pr=$(meta_get "$m" PROBUZENO)
+      [ -n "$pr" ] && [ $(( t - pr )) -ge $(( VAULT_KEEP_DAYS * 86400 )) ] && rm -rf "$(dirname "$m")" && log "trezor smazán $(dirname "$m")"
+    done
+  fi
+
+  # 2) projít projekty
+  local newc; newc=$(mktemp "${TMPDIR:-/tmp}/dormant-kand.XXXXXX")
+  local p name act age flagged notified line
+  while IFS= read -r p; do
+    spi "$p" && continue
+    is_protected "$p" && continue
+    name=$(basename "$p")
+    act=$(last_activity "$p"); age=$(( (t - act) / 86400 ))
+    [ "$age" -ge $((STALE_DAYS - WARN_DAYS)) ] || continue
+    line=$( [ -f "$KANDIDATI" ] && awk -F'\t' -v p="$p" '$1==p' "$KANDIDATI" | head -1 )
+    flagged=$(printf '%s' "$line" | cut -f2); flagged=${flagged:-$t}
+    notified=$(printf '%s' "$line" | cut -f3); notified=${notified:-0}
+    local wait_age=$((STALE_DAYS - age)) wait_flag=$(( WARN_DAYS - (t - flagged) / 86400 ))
+    [ "$wait_flag" -gt "$wait_age" ] && wait_age=$wait_flag
+    if [ "$wait_age" -le 0 ]; then
+      if [ "$apply" = 1 ]; then
+        local out; out=$(DRY=0 YES=1 AUTO=1 uspi_jeden "$p" 2>&1); local rc=$?
+        if [ $rc = 0 ]; then uspano="$uspano $name"; continue; fi
+        if [ "$notified" = 0 ]; then nelze="$nelze $name"; notified=1; fi
+        printf '%s\n' "$out" >> "$DORMANT_HOME/posledni-auto.txt.tmp"
+      else
+        if kontrola "$p"; then uspano="$uspano $name"; else [ "$notified" = 0 ] && nelze="$nelze $name"; print_blockers "$p" >> "$DORMANT_HOME/posledni-auto.txt.tmp"; fi
+        cleanup_work
+      fi
+    else
+      [ "$flagged" = "$t" ] && brzy="$brzy $name($(dny "$wait_age"))"
+    fi
+    printf '%s\t%s\t%s\n' "$p" "$flagged" "$notified" >> "$newc"
+  done < <(all_projects)
+  mv "$newc" "$KANDIDATI"
+
+  # 3) zpráva
+  {
+    # Řádky s dvojtečkou čte aplikace (HlaseniAutomatu) v obou jazycích.
+    echo "dormant auto — $(fmt_date "$t") $( [ "$apply" = 1 ] || t "(jen přehled, nic se neměnilo)" "(overview only, nothing was changed)")"
+    [ -n "$uspano" ] && echo "$( if [ "$apply" = 1 ]; then t Uspáno Slept; else t "Uspal bych" "Would sleep"; fi):$uspano"
+    [ -n "$brzy" ] && echo "$(t "Brzy uspím" "Sleeping soon"):$brzy"
+    [ -n "$nelze" ] && echo "$(t "Nejde uspat" "Can't sleep"):$nelze"
+    [ -n "$smazano" ] && echo "$( if [ "$apply" = 1 ]; then t "Karanténa smazána" "Quarantine deleted"; else t "Karanténa ke smazání" "Quarantine to delete"; fi):$smazano"
+    [ -f "$DORMANT_HOME/posledni-auto.txt.tmp" ] && { echo; cat "$DORMANT_HOME/posledni-auto.txt.tmp"; }
+  } > "$DORMANT_HOME/posledni-auto.txt"
+  rm -f "$DORMANT_HOME/posledni-auto.txt.tmp"
+  cat "$DORMANT_HOME/posledni-auto.txt"
+  log "auto apply=$apply uspano=[$uspano] brzy=[$brzy] nelze=[$nelze]"
+
+  local msg=""
+  [ -n "$uspano" ] && [ "$apply" = 1 ] && msg="$(t Uspáno Slept):$uspano. "
+  [ -n "$brzy" ] && msg="${msg}$(t "Brzy uspím:$brzy (dormant chran <projekt> = nechat). " "Sleeping soon:$brzy (dormant chran <project> = keep). ")"
+  [ -n "$nelze" ] && msg="${msg}$(t "Nejde uspat:$nelze (dormant kontrola <projekt>)." "Can't sleep:$nelze (dormant kontrola <project>).")"
+  [ -n "$msg" ] && notify "$msg"
+  return 0
+}
+
+cmd_shrnuti() {
+  [ $# -gt 0 ] || set -- .
+  local a d tmp
+  for a in "$@"; do
+    d=$(resolve_project "$a") || { warn "$(t "projekt '$a' nenalezen" "project '$a' not found")"; continue; }
+    local ced v
+    if ced=$(cedulka "$d"); then
+      v=$(meta_cesta "$ced" TREZOR)
+      if [ -s "$v/shrnuti.md" ]; then cat "$v/shrnuti.md"; else say "$(t "$(basename "$d") spí a shrnutí nemá." "$(basename "$d") is asleep and has no summary.")"; fi
+      continue
+    fi
+    tmp=$(mktemp "${TMPDIR:-/tmp}/dormant-shrnuti.XXXXXX")
+    say "$(t "📝 $(basename "$d") — shrnutí (lokální AI, chvíli to trvá)…" "📝 $(basename "$d") — summary (local AI, this takes a moment)…")"
+    if AI_SUMMARY=1 ai_summary "$d" "$tmp"; then cat "$tmp"; else warn "${AI_ERR:-$(t "shrnutí se nepovedlo" "the summary failed")}"; fi
+    rm -f "$tmp"
+  done
+}
+
+cmd_napoveda() {
+  if [ "$JAZYK" = en ]; then
+    cat <<EOF
+dormant $DORMANT_VERSION — puts GitHub projects to sleep so they don't take up disk space
+
+  dormant stav [--rychle] [--json]  overview of projects in $ROOTS (--json for apps)
+  dormant kontrola [project]     what prevents sleep (changes nothing)
+  dormant uspi <project>…        puts a project to sleep (asks first; --zkouska, --ano)
+                                 --pushnout pushes unpushed branches and tags, --zalozni-vetev
+                                 saves work in progress to a dormant/zaloha-… branch
+  dormant zaloz-repo <project> --vlastnik X
+                                 creates a private repo (--verejne for public) for a project
+                                 without GitHub, under account or organization X, and pushes
+  dormant repozitare [--json]    repositories of connected accounts and whether they're on disk
+  dormant naklonuj <owner/repo> [--slozka path]
+                                 clones a repo into the first projects folder (overwrites nothing)
+  dormant probud <project>…      brings a project back exactly where it was
+  dormant seznam                 all sleeping projects
+  dormant chran [project]        never put to sleep automatically
+  dormant odchran [project]      remove protection
+  dormant shrnuti [project]      AI “where I left off” summary (local Ollama)
+  dormant ucty [--json]          connected GitHub accounts and their state
+  dormant modely                 Ollama state and available models (JSON, for the app)
+  dormant auto [--apply]         puts projects idle for $STALE_DAYS+ days to sleep (overview without --apply)
+
+English command names work too: status, check, sleep, wake, list, protect, unprotect,
+summary, models, accounts.
+A project can be given as a path (.) or just a folder name (trainer-app).
+Language: UI_LANGUAGE in the config (auto, cs, en) or DORMANT_LANG.
+Settings: $DORMANT_HOME/config    Log: $LOGFILE
+EOF
+    return
+  fi
+  cat <<EOF
+dormant $DORMANT_VERSION — uspávání projektů z GitHubu, aby nezabíraly disk
+
+  dormant stav [--rychle] [--json]  přehled projektů v $ROOTS (--json pro aplikace)
+  dormant kontrola [projekt]     co brání uspání (nic nemění)
+  dormant uspi <projekt>…        uspí projekt (zeptá se; --zkouska, --ano)
+                                 --pushnout pošle nepushnuté větve a tagy, --zalozni-vetev
+                                 uloží rozdělanou práci do větve dormant/zaloha-…
+  dormant zaloz-repo <projekt> --vlastnik X
+                                 projektu bez GitHubu založí soukromé repo (--verejne)
+                                 pod účtem nebo organizací X a pošle do něj větve
+  dormant repozitare [--json]    repozitáře připojených účtů a jestli jsou na disku
+  dormant naklonuj <vlastník/repo> [--slozka cesta]
+                                 stáhne repo do první složky s projekty (nic nepřepíše)
+  dormant probud <projekt>…      vrátí projekt přesně na své místo
+  dormant seznam                 všechny spící projekty
+  dormant chran [projekt]        nikdy automaticky neuspávat
+  dormant odchran [projekt]      zrušit ochranu
+  dormant shrnuti [projekt]      AI shrnutí „kde jsem skončil“ (lokální Ollama)
+  dormant ucty [--json]        připojené GitHub účty a jejich stav
+  dormant modely                 stav Ollamy a dostupné modely (JSON, pro aplikaci)
+  dormant auto [--apply]         uspí projekty nečinné $STALE_DAYS+ dní (bez --apply jen přehled)
+
+Projekt můžeš zadat cestou (.) nebo jen názvem složky (trainer-app).
+Nastavení: $DORMANT_HOME/config    Log: $LOGFILE
+EOF
+}
+
+dokonci_prevod
+
+case "${1:-napoveda}" in
+  stav|status)        shift; cmd_stav "$@";;
+  kontrola|check)     shift; cmd_kontrola "$@";;
+  uspi|sleep)         shift; cmd_uspi "$@";;
+  probud|wake)        shift; cmd_probud "$@";;
+  seznam|list)        shift; cmd_seznam "$@";;
+  chran|protect)      shift; cmd_chran "$@";;
+  odchran|unprotect)  shift; cmd_odchran "$@";;
+  auto)               shift; cmd_auto "$@";;
+  shrnuti|summary)    shift; cmd_shrnuti "$@";;
+  modely|models)      shift; cmd_modely "$@";;
+  ucty|accounts)      shift; cmd_ucty "$@";;
+  pristup)            shift; cmd_pristup "$@";;
+  zaloz-repo)         shift; cmd_zaloz_repo "$@";;
+  repozitare)         shift; cmd_repozitare "$@";;
+  naklonuj)           shift; cmd_naklonuj "$@";;
+  credential)         shift; cmd_credential "$@";;
+  prevod)             cmd_prevod;;
+  verze|--version)    echo "dormant $DORMANT_VERSION";;
+  napoveda|help|-h|--help) cmd_napoveda;;
+  *) cmd_napoveda; exit 1;;
+esac

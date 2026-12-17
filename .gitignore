@@ -1,0 +1,13 @@
+# Vygenerovaný projekt a výstupy sestavení — vzniká z app/project.yml.
+app/Dormant.xcodeproj/
+app/build/
+.DS_Store
+
+# Archiv, kterým se projekt přenášel na Mac.
+spanek.tar.gz
+
+# Info.plist generuje xcodegen z app/project.yml.
+app/Dormant/Info.plist
+
+# Výstupy vydání (podepsaná aplikace, DMG, log).
+app/vydej/

@@ -1,0 +1,3 @@
+🚫 blokovany nejde bezpečně uspat:
+  • necommitnuté nebo nesledované soubory: app.py novy.txt 
+  • máš uložený git stash (1×)

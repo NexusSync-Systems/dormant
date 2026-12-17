@@ -1,0 +1,158 @@
+# Projekt aplikace Dormant v liště. Generuje se přes `xcodegen generate` v této složce.
+# Logika uspávání zůstává v příkazu `dormant` v kořeni repa — aplikace ho jen volá.
+name: Dormant
+
+options:
+  bundleIdPrefix: eu.nexusstack.dormant
+  deploymentTarget:
+    macOS: "14.0"
+  developmentLanguage: cs
+  createIntermediateGroups: true
+  groupSortPosition: top
+
+# Automatické aktualizace. Verze je pevná, ať je každé vydání sestavené stejně
+# (Dormant.xcodeproj ani Package.resolved se do repa necommitují).
+packages:
+  Sparkle:
+    url: https://github.com/sparkle-project/Sparkle
+    exactVersion: 2.11.0
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.6.0"
+    # Sparkle porovnává CFBundleVersion, takže roste s každým vydáním sama.
+    CURRENT_PROJECT_VERSION: "$(MARKETING_VERSION)"
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+    ENABLE_APP_SANDBOX: NO
+    ALWAYS_SEARCH_USER_PATHS: NO
+    CLANG_ENABLE_MODULES: YES
+    DEAD_CODE_STRIPPING: YES
+  configs:
+    Debug:
+      SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG
+      ONLY_ACTIVE_ARCH: YES
+    Release:
+      SWIFT_COMPILATION_MODE: wholemodule
+
+targets:
+  # Aplikace v liště. Jádro (složka Jadro) se kompiluje i do testů,
+  # takže testy jádra běží bez hostitelské aplikace.
+  Dormant:
+    type: application
+    platform: macOS
+    sources:
+      - path: Jadro
+      - path: Dormant
+        excludes:
+          - Info.plist
+    info:
+      path: Dormant/Info.plist
+      properties:
+        LSUIElement: true
+        CFBundleName: Dormant
+        CFBundleDisplayName: Dormant
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSMinimumSystemVersion: $(MACOSX_DEPLOYMENT_TARGET)
+        # Jazyky (docs/EN-SPEC.md): macOS vezme první preferovaný, který aplikace umí.
+        # Když neumí žádný, padá na CFBundleDevelopmentRegion — proto en, i když je zdrojem
+        # katalogu čeština (developmentLanguage výše). Stejně se rozhoduje CLI.
+        CFBundleDevelopmentRegion: en
+        CFBundleLocalizations: [cs, en]
+        NSHumanReadableCopyright: © 2026 NexusSync Systems
+        # Aktualizace (Sparkle). Seznam verzí je asset každého vydání v dormant-releases.
+        # Soukromý klíč je jen v Klíčence (generate_keys --account eu.nexusstack.dormant),
+        # bez něj nejde vydat aktualizaci, kterou by stávající instalace přijaly.
+        SUFeedURL: https://github.com/NexusSync-Systems/dormant-releases/releases/latest/download/appcast.xml
+        SUPublicEDKey: 1DeYt5Y5G2BuxuTryMWGnt39Z/OQjDSqxRnB/51iNVc=
+        SUEnableAutomaticChecks: true
+        SUScheduledCheckInterval: 86400
+        # Seznam verzí i stažený soubor musí být podepsané klíčem výše (vydej.sh).
+        SURequireSignedFeed: true
+        SUVerifyUpdateBeforeExtraction: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: eu.nexusstack.dormant
+        PRODUCT_NAME: Dormant
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
+        DEVELOPMENT_TEAM: ""
+        ENABLE_HARDENED_RUNTIME: YES
+        COMBINE_HIDPI_IMAGES: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    dependencies:
+      - package: Sparkle
+      - target: DormantCredential
+        embed: true
+        copy:
+          destination: executables
+    postCompileScripts:
+      - name: Přibalit příkaz dormant
+        basedOnDependencyAnalysis: true
+        inputFiles:
+          - $(SRCROOT)/../dormant
+          - $(SRCROOT)/../install.sh
+          - $(SRCROOT)/../config.example
+        outputFiles:
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/dormant
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/install.sh
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/config.example
+        script: |
+          set -eu
+          cil="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH"
+          mkdir -p "$cil"
+          for f in dormant install.sh; do
+            /bin/cp -f "$SRCROOT/../$f" "$cil/$f"
+            /bin/chmod +x "$cil/$f"
+          done
+          /bin/cp -f "$SRCROOT/../config.example" "$cil/config.example"
+    scheme:
+      testTargets:
+        - DormantTests
+      gatherCoverageData: false
+
+  # Čtečka tokenů z Klíčenky pro příkaz `dormant` (docs/GITHUB-SPEC.md, 3.4).
+  # Identifikátor podpisu se nesmí změnit, váže se na něj přístup k uloženým tokenům.
+  DormantCredential:
+    type: tool
+    platform: macOS
+    sources:
+      - path: Credential
+      - path: Jadro/Klicenka.swift
+    settings:
+      base:
+        PRODUCT_NAME: dormant-credential
+        PRODUCT_BUNDLE_IDENTIFIER: eu.nexusstack.dormant.credential
+        GENERATE_INFOPLIST_FILE: YES
+        CREATE_INFOPLIST_SECTION_IN_BINARY: YES
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
+        DEVELOPMENT_TEAM: ""
+        ENABLE_HARDENED_RUNTIME: YES
+        SKIP_INSTALL: YES
+
+  DormantTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: Jadro
+      - path: Tests
+      # Pohledy se kompilují i do testů, aby šlo ověřit, že se vykreslí
+      # (DormantApp.swift s @main do testovacího balíčku nepatří).
+      - path: Dormant/Pohledy
+      - path: Dormant/Okna.swift
+      - path: Dormant/Oznamovani.swift
+      - path: Dormant/Spolecne.swift
+      # Katalog překladů, aby testy ověřily anglické texty (JazykTests).
+      - path: Dormant/Resources/Localizable.xcstrings
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: eu.nexusstack.dormant.tests
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
+        DEVELOPMENT_TEAM: ""
+    scheme:
+      testTargets:
+        - DormantTests

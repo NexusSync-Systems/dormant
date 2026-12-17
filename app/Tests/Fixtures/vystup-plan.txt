@@ -1,0 +1,10 @@
+📦 cisty  (/Users/test/sandbox/gh/cisty.git, větev main)
+   celkem na disku:      468 KB
+   build/závislosti:     300 KB  → smažu hned
+   kód + .git:           160 KB  → je na GitHubu
+   lokální soubory:      2 položek, 8 KB  → do trezoru
+   🔑 klíče/tajemství v trezoru:
+      .env
+      podpis.jks
+   karanténa: 7 dní (do té doby probuzení okamžitě a bez internetu)
+   (zkouška — nic jsem nezměnil)

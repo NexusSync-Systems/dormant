@@ -1,0 +1,1 @@
+❌ ve složce /Users/test/Projects/cisty jsou cizí soubory: cizi.txt — přesuň je jinam a zkus to znovu

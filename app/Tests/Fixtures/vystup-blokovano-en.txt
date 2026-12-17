@@ -1,0 +1,3 @@
+🚫 blokovany can't be put to sleep safely:
+  • uncommitted or untracked files: app.py novy.txt 
+  • you have a saved git stash (1×)

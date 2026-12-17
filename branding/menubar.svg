@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 18 18">
+  <!-- Bez masek: macOS je v SVG rastruje v nízkém rozlišení a měsíc by byl rozpixelovaný. -->
+  <path d="M1.2 5.9 q0-1.2 1.2-1.2 h3.4 q.6 0 1 .4 l1.1 1.3 H9.716 A4.1 4.1 0 0 0 12.5 8.6 H1.2 z"/>
+  <path d="M14.3 8.6 A4.1 4.1 0 0 0 15.9 7.85 V8.6 z"/>
+  <path d="M1.2 9.2 q0-1 1-1 H11.438 A4.1 4.1 0 0 0 15.278 8.245 Q15.9 8.411 15.9 9.2 v5.4 q0 1.2-1.2 1.2 h-12.3 q-1.2 0-1.2-1.2 z"/>
+  <path d="M10.191 5.393 A3.5 3.5 0 1 0 14.393 1.191 A3 3 0 0 1 10.191 5.393 z"/>
+</svg>

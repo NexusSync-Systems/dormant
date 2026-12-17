@@ -1,0 +1,32 @@
+{
+  "version": "1.1.0",
+  "generatedAt": 1794405364,
+  "settings": {
+    "staleDays": 30,
+    "warnDays": 3,
+    "quarantineDays": 0,
+    "aiSummary": true,
+    "roots": [
+      "/Users/test/Projects"
+    ]
+  },
+  "quarantineKB": 0,
+  "freedKB": 3300,
+  "projects": [
+    {
+      "name": "spici-s-shrnutim",
+      "path": "/Users/test/Projects/spici-s-shrnutim",
+      "state": "asleep",
+      "idleDays": null,
+      "sleepsInDays": null,
+      "sizeKB": 12,
+      "originalKB": 3300,
+      "url": "git@github.com:Zdenekdi/spici.git",
+      "lastActivity": 1790000000,
+      "sleptAt": 1794400000,
+      "inQuarantine": false,
+      "quarantineUntil": null,
+      "summaryPath": "/Users/test/Projects/spici-s-shrnutim/DORMANT.md"
+    }
+  ]
+}

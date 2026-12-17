@@ -1,0 +1,47 @@
+# Nastavení nástroje spanek — ~/.spanek/config
+# Je to obyčejný shell soubor. Odkomentuj a uprav, co potřebuješ.
+
+# Kde hledat projekty (víc složek odděl mezerou, cesty bez mezer)
+#ROOTS="$HOME/Projects"
+
+# Složky v ROOTS, které se úplně přeskakují
+#EXCLUDE="_archive"
+
+# Po kolika dnech bez jakékoli změny projekt automaticky uspat
+#STALE_DAYS=30
+
+# Kolik dní předem upozornit notifikací (a teprve pak uspat)
+#WARN_DAYS=3
+
+# Jak dlouho držet uspaný projekt v karanténě (okamžité probuzení i offline).
+# 0 = mazat hned (uvolní celé místo okamžitě).
+#QUARANTINE_DAYS=7
+
+# Jak dlouho po probuzení držet zálohu lokálních souborů v trezoru
+#VAULT_KEEP_DAYS=180
+
+# Když má projekt víc lokálních souborů mimo git, neuspávat ho (MB)
+#PRECIOUS_MAX_MB=200
+
+# 1 = plánovač opravdu uspává, 0 = jen posílá přehled
+#AUTO_APPLY=1
+
+# macOS notifikace
+#NOTIFY=1
+
+# Projekty, které se nikdy neuspí (cesty nebo glob vzory, oddělené mezerou).
+# Totéž jde příkazem `spanek chran <projekt>` nebo souborem .spanek-keep v repu.
+#PROTECT="$HOME/Projects/klient-web $HOME/Projects/diplomka"
+
+# Další složky, které jde kdykoli znovu vytvořit (smažou se při uspání).
+# Pro jeden projekt: soubor .spanek-regen v jeho kořeni (název na řádek, commitni ho).
+#REGENERABLE_EXTRA="release models_cache"
+
+# --- AI shrnutí „kde jsem skončil“ (lokální Ollama, kód neopustí Mac) ---
+# Při uspání model projde commity, TASKS.md/TODO.md/CLAUDE.md/README.md a napíše
+# krátkou poznámku do SPANEK.md, do trezoru a do Obsidianu. Bez Ollamy se uspí bez ní.
+#AI_SUMMARY=1
+#OLLAMA_URL="http://localhost:11434"
+#OLLAMA_MODEL="qwen3:8b"            # prázdné = první nainstalovaný model
+#AI_TIMEOUT=180
+#OBSIDIAN_DIR="$HOME/Vault/Spánek"  # výchozí, pokud existuje ~/Vault; "" = vypnout

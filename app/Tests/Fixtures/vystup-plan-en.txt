@@ -1,0 +1,10 @@
+📦 cisty  (/Users/test/sandbox/gh/cisty.git, branch main)
+   total on disk:        468 KB
+   build/dependencies:   300 KB  → deleted right away
+   code + .git:          160 KB  → is on GitHub
+   local files:          2 items, 8 KB  → to the vault
+   🔑 keys/secrets in the vault:
+      .env
+      podpis.jks
+   quarantine: 7 days (until then, waking is instant and works offline)
+   (dry run — nothing was changed)

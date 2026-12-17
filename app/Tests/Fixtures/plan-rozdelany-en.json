@@ -1,0 +1,1 @@
+{"name":"rozdelany","path":"/Users/test/Projects/rozdelany","canSleep":false,"url":"/Users/test/sandbox/gh/rozdelany.git","branch":"main","sizeKB":164,"regenKB":0,"gitKB":164,"localKB":0,"localItems":0,"quarantineDays":7,"keys":[],"blockers":[{"code":"dirty","text":"uncommitted or untracked files: app.py ","data":{"count":1,"files":[" M app.py"]}}],"push":null}

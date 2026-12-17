@@ -1,0 +1,21 @@
+{
+  "version": "1.9.0",
+  "generatedAt": 1794405364,
+  "settings": { "staleDays": 45, "warnDays": 5, "quarantineDays": 0, "aiSummary": false,
+                "roots": ["/Users/test/Projects"] },
+  "quarantineKB": 1258291,
+  "projects": [
+    { "name": "zmrazeny", "path": "/Users/test/Projects/zmrazeny", "state": "frozen",
+      "idleDays": 12, "sleepsInDays": null, "sizeKB": 2048, "url": null,
+      "lastActivity": 1794000000, "sleptAt": null, "inQuarantine": false,
+      "quarantineUntil": null, "summaryPath": null },
+    { "name": "normalni", "path": "/Users/test/Projects/normalni", "state": "active",
+      "idleDays": 1, "sleepsInDays": null, "sizeKB": 100, "url": null,
+      "lastActivity": 1794400000, "sleptAt": null, "inQuarantine": false,
+      "quarantineUntil": null, "summaryPath": null },
+    { "name": "bez-cesty-se-preskoci", "state": "active" },
+    "tohle-neni-objekt",
+    { "name": "spatne-typy", "path": "/Users/test/Projects/spatne-typy", "state": 7,
+      "idleDays": "mnoho", "sizeKB": "velky", "inQuarantine": "ano" }
+  ]
+}

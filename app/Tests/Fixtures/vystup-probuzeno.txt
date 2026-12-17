@@ -1,0 +1,12 @@
+☀️  Probouzím cisty z karantény…
+   🔑 vráceno: .env podpis.jks 
+✅ cisty je zpět v /Users/test/Projects/cisty
+   Závislosti obnovíš: cd "/Users/test/Projects/cisty" && npm install
+
+📝 Kde jsi skončil:
+   **Stav:** Testovací projekt.
+   
+   **Rozdělané a další kroky**
+   - dopsat testy
+   
+   _Shrnutí: testmodel:1b (lokálně přes Ollamu)_

@@ -1,0 +1,1 @@
+{"url": "http://127.0.0.1:29517", "running": false, "models": [], "error": "<urlopen error [Errno 61] Connection refused>", "memoryGB": 8.0, "auto": null, "recommended": ["gemma3:4b", "llama3.2:3b"], "modelInfo": []}
