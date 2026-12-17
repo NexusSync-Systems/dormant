@@ -1,8 +1,12 @@
 # dormant
 
-Repozitář: `NexusSync-Systems/dormant`, jediná větev `main`; každá vydaná verze
+Repozitář: `NexusSync-Systems/dormant` (**veřejný** od 17. 12. 2026, MIT), jediná větev `main`; každá vydaná verze
 má tag `vX.Y.Z` (zakládá ho `app/vydej.sh` u ostrého vydání z čistého stromu). Vydání (DMG) jdou do veřejného
 `NexusSync-Systems/dormant-releases`. OAuth aplikace „Dormant“ patří organizaci NexusSync-Systems.
+
+Historie do zveřejnění je v soukromém archivu `NexusSync-Systems/dormant-historie`: jeho commity
+ani tagy se do veřejného repa nikdy nepushují (je v nich osobní e-mail). Commity tady mají
+`user.email` noreply adresu GitHubu (lokální config repa).
 
 Nástroj, který z disku odstraní neaktivní projekty z GitHubu, ale jejich složku nechá
 jako rezervaci a umí je vrátit přesně na místo. Autor: Zdeněk (NexusSync Systems).

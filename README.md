@@ -143,3 +143,6 @@ Trezor zálohuj (Time Machine). Obsahuje kopie `.env` a klíčů; podpisové kl�
 
 MIT, viz [LICENSE](LICENSE). Název „Dormant“ a logo licence nepokrývá: odvozená verze
 musí mít jiný název a ikonu.
+
+MIT, see [LICENSE](LICENSE). The name “Dormant” and the logo (`branding/`, the app icon)
+are not covered by the license: forks must use a different name and icon.
